@@ -1,0 +1,23 @@
+.metrics__summary {
+    margin: 24px 0 32px;
+}
+
+.metrics__tables {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px;
+}
+
+.metrics__wide {
+    grid-column: 1 / -1;
+}
+
+.metrics__failures {
+    margin-top: 32px;
+}
+
+@media (max-width: 900px) {
+    .metrics__tables {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

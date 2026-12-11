@@ -1,0 +1,112 @@
+<section class="app-page">
+    <header class="app-page__header">
+        <h1 class="app-page__title">Global Production Management</h1>
+        <p class="app-page__subtitle">Event log of every prompt with the result and timing of each processing stage</p>
+    </header>
+
+    <form class="app-filters" (ngSubmit)="search()">
+        <div class="app-filters__field">
+            <label class="form-label" for="gpm-lan-id">LAN ID</label>
+            <input id="gpm-lan-id" name="lanId" type="text" class="form-control" autocomplete="off" placeholder="Any user"
+                   [ngModel]="lanId()" (ngModelChange)="lanId.set($event)"/>
+        </div>
+        <div class="app-filters__field app-filters__field--wide">
+            <label class="form-label" for="gpm-prompt">Prompt contains</label>
+            <input id="gpm-prompt" name="prompt" type="text" class="form-control" autocomplete="off" placeholder="Any text"
+                   [ngModel]="prompt()" (ngModelChange)="prompt.set($event)"/>
+        </div>
+        <div class="app-filters__field">
+            <span class="form-label" id="gpm-from">From</span>
+            <v6-calendar aria-labelledby="gpm-from" [model]="from()" (modelChange)="pick(from, $event)" [autoClose]="true"/>
+        </div>
+        <div class="app-filters__field">
+            <span class="form-label" id="gpm-to">To</span>
+            <v6-calendar aria-labelledby="gpm-to" [model]="to()" (modelChange)="pick(to, $event)" [autoClose]="true"/>
+        </div>
+        <label class="form-check app-filters__check">
+            <input type="checkbox" name="failedOnly" class="form-check-input"
+                   [ngModel]="failedOnly()" (ngModelChange)="failedOnly.set($event)"/>
+            <span class="form-check-label">Failed only</span>
+        </label>
+        <button type="submit" class="btn btn-primary" [disabled]="loading() || !periodIsValid()">Search</button>
+        <button type="button" class="btn btn-secondary" (click)="reset()">Reset</button>
+        @if (!periodIsValid()) {
+            <span class="app-filters__error" role="alert">The start date must not be after the end date.</span>
+        }
+    </form>
+
+    <div class="gpm__table">
+        @if (loading()) {
+            <v6-loader [coverParent]="true"/>
+        }
+        <div class="table-responsive">
+            <table class="table app-table">
+                <thead>
+                <tr>
+                    @for (column of columns; track column.sort) {
+                        <th scope="col" class="app-table__sortable" tabindex="0" role="button" [attr.aria-sort]="ariaSort(column.sort)"
+                            (click)="sortBy(column.sort)" (keydown.enter)="sortBy(column.sort)">
+                            {{ column.label }}
+                            @if (sort() === column.sort) {
+                                <span class="app-table__sort-indicator">{{ descending() ? '▼' : '▲' }}</span>
+                            }
+                        </th>
+                    }
+                    <th scope="col">Result</th>
+                    <th scope="col" class="app-table__sortable app-table__number" tabindex="0" role="button" [attr.aria-sort]="ariaSort('durationMs')"
+                        (click)="sortBy('durationMs')" (keydown.enter)="sortBy('durationMs')">
+                        Total time
+                        @if (sort() === 'durationMs') {
+                            <span class="app-table__sort-indicator">{{ descending() ? '▼' : '▲' }}</span>
+                        }
+                    </th>
+                    <th scope="col" class="app-table__actions">Details</th>
+                </tr>
+                </thead>
+                <tbody>
+                    @for (event of events(); track event.eventId) {
+                        <tr [class.gpm__row--failed]="event.failed">
+                            <td class="app-table__nowrap">{{ event.requestTimestamp | bbhDate: true }}</td>
+                            <td class="app-table__nowrap gpm__lan-id">{{ event.lanId ?? '–' }}</td>
+                            <td class="gpm__prompt">{{ event.promptStart }}</td>
+                            <td class="app-table__nowrap">{{ domainName(event.domainId) }}</td>
+                            <td>
+                                @if (event.failed) {
+                                    <span class="app-status app-status--failed">Failed</span>
+                                } @else {
+                                    <span class="app-status app-status--success">Success</span>
+                                }
+                            </td>
+                            <td class="app-table__number">{{ event.durationMs | duration }}</td>
+                            <td class="app-table__actions">
+                                <button type="button" class="btn btn-secondary btn-sm" (click)="showDetails(event)">Show details</button>
+                            </td>
+                        </tr>
+                    } @empty {
+                        <tr>
+                            <td colspan="7" class="app-empty">{{ loading() ? 'Loading events…' : 'No events match the filters.' }}</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="gpm__paging">
+        <span class="gpm__paging-summary">Events {{ firstRow() }} to {{ lastRow() }} of {{ totalEvents() }}</span>
+        <label class="gpm__page-size">
+            <span>Rows per page</span>
+            <select class="form-select form-select-sm" name="pageSize" [ngModel]="size()" (ngModelChange)="changePageSize($event)">
+                @for (pageSize of pageSizes; track pageSize) {
+                    <option [ngValue]="pageSize">{{ pageSize }}</option>
+                }
+            </select>
+        </label>
+        <button type="button" class="btn btn-secondary btn-sm" [disabled]="page() === 0 || loading()" (click)="goToPage(page() - 1)">Previous</button>
+        <button type="button" class="btn btn-secondary btn-sm" [disabled]="isLastPage() || loading()" (click)="goToPage(page() + 1)">Next</button>
+    </div>
+</section>
+
+@if (openedEventId(); as eventId) {
+    <app-event-details [eventId]="eventId" (closed)="closeDetails()"/>
+}

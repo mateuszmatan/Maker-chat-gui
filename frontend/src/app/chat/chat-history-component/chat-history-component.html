@@ -1,20 +1,20 @@
 <div class="chat-history-header-container">
-    <svg-icon name="v6-menu" style="padding-left: 10px"/>
+    <svg-icon name="v6-menu"/>
     <div class="history-header">Chat History</div>
 </div>
-<div class="chat-history-sidebar">
+<div class="chat-history-list">
     @for (data of this.chatHistoryService.chatHistory$ | async; track data.createdTimestamp) {
         <app-chat-history-event [groupId]="data.groupId"
                                 [title]="data.groupName"
                                 [timestamp]="data.createdTimestamp"
                                 [domainId]="data.domainId"/>
+    } @empty {
+        <p class="chat-history-empty">Your previous chats will appear here.</p>
     }
-
-    <button type="button"
-            style="width: 100%"
-            class="btn btn-primary"
-            (click)="chatHistoryService.fetchChatHistory(10)"
-            [disabled]="chatHistoryService.isMoreChatsButtonDisabled || !(chatService.conversation$ | async)?.conversationDomain">
-        More Chats
-    </button>
 </div>
+<button type="button"
+        class="btn btn-secondary btn-medium more-chats"
+        (click)="chatHistoryService.fetchChatHistory(10)"
+        [disabled]="chatHistoryService.isMoreChatsButtonDisabled || !(chatService.conversation$ | async)?.conversationDomain">
+    More Chats
+</button>

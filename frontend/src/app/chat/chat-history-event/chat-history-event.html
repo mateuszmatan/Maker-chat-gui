@@ -1,6 +1,4 @@
-<div class="chat-history-item" (click)="loadChat()">
-    <div class="chat-history-timestamp">{{ timestamp | bbhDate }}</div>
-    <div class="chat-history-title "[title] ="title">
-        {{ title }}
-    </div>
-</div>
+<button type="button" class="chat-history-item" (click)="loadChat()">
+    <span class="chat-history-title" [title]="title">{{ title }}</span>
+    <span class="chat-history-timestamp">{{ timestamp | bbhDate }}</span>
+</button>

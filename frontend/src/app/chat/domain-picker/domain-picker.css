@@ -1,6 +1,5 @@
 :host {
-    padding-top: 10px;
     display: flex;
     flex-direction: row;
-    margin-left: 100px;
+    margin-top: 12px;
 }

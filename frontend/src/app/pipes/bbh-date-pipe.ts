@@ -5,7 +5,7 @@ import { Pipe, PipeTransform } from '@angular/core';
 })
 export class BbhDatePipe implements PipeTransform {
 
-  transform(date: Date| null| undefined): string {
+  transform(date: Date | string | null | undefined, withSeconds = false): string {
       if(!date) return '';
       const actualDate = new Date(date);
       if(isNaN(actualDate.getTime())) return 'Invalid Date';
@@ -15,6 +15,7 @@ export class BbhDatePipe implements PipeTransform {
       const yyyy = actualDate.getFullYear();
       const hh = pad(actualDate.getHours());
       const min = pad(actualDate.getMinutes());
-      return `${mm}/${dd}/${yyyy} ${hh}:${min}`;
+      const seconds = withSeconds ? `:${pad(actualDate.getSeconds())}` : '';
+      return `${mm}/${dd}/${yyyy} ${hh}:${min}${seconds}`;
   }
 }

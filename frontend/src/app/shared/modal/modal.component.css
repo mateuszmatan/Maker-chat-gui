@@ -1,0 +1,19 @@
+.modal-title {
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--app-navy);
+}
+
+.modal-content {
+    border-radius: 2px;
+    border: 0;
+    box-shadow: 0 16px 48px rgba(16, 25, 59, 0.28);
+}
+
+.modal-header {
+    border-bottom: 3px solid var(--app-blue);
+}
+
+.modal-backdrop {
+    background: var(--app-navy);
+}

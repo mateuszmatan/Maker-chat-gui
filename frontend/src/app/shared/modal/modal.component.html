@@ -1,0 +1,19 @@
+<div class="modal-backdrop show"></div>
+<div class="modal d-block" role="dialog" aria-modal="true" [attr.aria-label]="title()"
+     (click)="closeWhenBackdropClicked($event)">
+    <div class="modal-dialog modal-dialog-scrollable modal-dialog-centered" [class.modal-xl]="wide()" [class.modal-lg]="!wide()"
+         (click)="$event.stopPropagation()">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title">{{ title() }}</h2>
+                <button type="button" class="btn-close" aria-label="Close" (click)="close()"></button>
+            </div>
+            <div class="modal-body">
+                <ng-content/>
+            </div>
+            <div class="modal-footer">
+                <ng-content select="[modalFooter]"/>
+            </div>
+        </div>
+    </div>
+</div>

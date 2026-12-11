@@ -1,0 +1,42 @@
+:host {
+    display: block;
+    min-width: 0;
+}
+
+.bucket-table {
+    max-height: 420px;
+    overflow-y: auto;
+}
+
+.bucket-table__volume {
+    width: 40%;
+    min-width: 160px;
+    white-space: nowrap;
+}
+
+.bucket-table__count {
+    display: inline-block;
+    min-width: 3ch;
+    margin-right: 8px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.bucket-table__track {
+    display: inline-block;
+    width: calc(100% - 3ch - 16px);
+    height: 8px;
+    vertical-align: middle;
+    background: var(--app-surface-strong);
+}
+
+.bucket-table__bar {
+    display: block;
+    height: 100%;
+    background: var(--app-blue);
+}
+
+.bucket-table__failing {
+    font-weight: 600;
+    color: var(--app-red);
+}

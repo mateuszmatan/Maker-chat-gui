@@ -1,18 +1,10 @@
-import { bootstrapApplication } from '@angular/platform-browser';
-import { provideRouter, Routes } from '@angular/router';
-import { provideAnimations } from '@angular/platform-browser/animations';
-import { provideHttpClient } from '@angular/common/http';
-import { provideAngularSvgIcon } from 'angular-svg-icon';
-import { AppComponent } from './app/app.component';
-import { ChatComponent } from './app/chat/chat.component';
-import { ResultComponent } from './app/result/result.component';
-import {DOCUMENT, inject, provideAppInitializer} from "@angular/core";
-import {HeaderFooterService} from "./app/services/header-footer.service";
-
-const routes: Routes = [
-    { path: '', component: ChatComponent },
-    { path: 'result', component: ResultComponent }
-];
+import {provideHttpClient} from '@angular/common/http';
+import {bootstrapApplication} from '@angular/platform-browser';
+import {provideAnimations} from '@angular/platform-browser/animations';
+import {provideRouter} from '@angular/router';
+import {provideAngularSvgIcon} from 'angular-svg-icon';
+import {AppComponent} from './app/app.component';
+import {routes} from './app/app.routes';
 
 bootstrapApplication(AppComponent, {
     providers: [
@@ -21,4 +13,4 @@ bootstrapApplication(AppComponent, {
         provideAnimations(),
         provideHttpClient()
     ]
-}, ).catch(err => console.error(err));
+}).catch(err => console.error(err));

@@ -1,15 +1,14 @@
-:host{
+:host {
     display: flex;
     flex-direction: column;
     height: 100vh;
 }
 
-.add-chat-button{
-    background-color: #1e3a6e;
-    color: #a8c4e0;
-    border: 1px solid #2e4f8a;
-    border-radius: 6px;
-    padding: 8px 16px;
-    font-family: 'Calibri', Arial, sans-serif;
-    cursor: pointer;
+.app-content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+    background: var(--app-background);
 }

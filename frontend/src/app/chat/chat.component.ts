@@ -1,5 +1,5 @@
-import {Component, ViewChild, ElementRef, AfterViewChecked, OnInit} from '@angular/core';
-import {CommonModule, NgOptimizedImage} from '@angular/common';
+import {Component, ViewChild, ElementRef, OnInit} from '@angular/core';
+import {CommonModule} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {ChatService} from '../services/chat.service';
 import {ChatBubbleComponent} from "./chat-bubble-component/chat-bubble-component";
@@ -15,17 +15,16 @@ import {DomainPicker} from "./domain-picker/domain-picker";
         CommonModule,
         FormsModule,
         ChatBubbleComponent,
-        NgOptimizedImage,
         ChatHistoryComponent,
         SvgIconComponent,
         V6TooltipModule,
         DomainPicker
     ],
     templateUrl: './chat.component.html',
-    styleUrls: ['./chat.component.css', './chat-bubble-component/chat-bubble-component.css']
+    styleUrls: ['./chat.component.css']
 })
 export class ChatComponent implements OnInit {
-    @ViewChild('scrollAnchor') private scrollAnchor!: ElementRef<HTMLElement>;
+    @ViewChild('scrollAnchor') private scrollAnchor?: ElementRef<HTMLElement>;
     question = '';
 
     constructor(protected chatService: ChatService,) {
@@ -34,7 +33,13 @@ export class ChatComponent implements OnInit {
     ngOnInit(): void {
         this.chatService.conversation$.subscribe(e => {
             if (!e.conversationDomain) this.question = ''
+            this.showNewestMessage();
         })
+        this.chatService.isChatLoading$.subscribe(() => this.showNewestMessage());
+    }
+
+    private showNewestMessage(): void {
+        setTimeout(() => this.scrollAnchor?.nativeElement.scrollIntoView({block: 'end'}));
     }
 
 

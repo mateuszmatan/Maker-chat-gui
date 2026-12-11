@@ -1,0 +1,44 @@
+.gpm__table {
+    position: relative;
+    min-height: 120px;
+}
+
+.gpm__row--failed td:first-child {
+    box-shadow: inset 3px 0 0 var(--app-red);
+}
+
+.gpm__lan-id {
+    font-weight: 600;
+    color: var(--app-navy);
+}
+
+.gpm__prompt {
+    min-width: 220px;
+    overflow-wrap: anywhere;
+}
+
+.gpm__paging {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+.gpm__paging-summary {
+    margin-right: auto;
+    color: var(--app-muted);
+}
+
+.gpm__page-size {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--app-muted);
+    white-space: nowrap;
+}
+
+.gpm__page-size select {
+    width: auto;
+}

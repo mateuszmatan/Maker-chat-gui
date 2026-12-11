@@ -1,0 +1,37 @@
+<div class="app-filters">
+    <div class="app-filters__field">
+        <span class="form-label" id="metrics-from">From</span>
+        <v6-calendar aria-labelledby="metrics-from" [model]="from()" (modelChange)="pick(from, $event)" [autoClose]="true"/>
+    </div>
+    <div class="app-filters__field">
+        <span class="form-label" id="metrics-to">To</span>
+        <v6-calendar aria-labelledby="metrics-to" [model]="to()" (modelChange)="pick(to, $event)" [autoClose]="true"/>
+    </div>
+    <button type="button" class="btn btn-primary" [disabled]="loading() || !periodIsValid()" (click)="load()">Apply</button>
+    @if (!periodIsValid()) {
+        <span class="app-filters__error" role="alert">The start date must not be after the end date.</span>
+    }
+</div>
+
+@if (metrics(); as loaded) {
+    <div class="metrics__summary">
+        <v6-details-summary [data]="summary()!"/>
+    </div>
+
+    <div class="metrics__tables">
+        <app-bucket-table class="metrics__wide" title="Prompts per day" keyLabel="Day" [buckets]="newestDaysFirst()" [keyNames]="dayNames()"/>
+        <app-bucket-table title="Prompts per user" keyLabel="LAN ID" [buckets]="loaded.perUser"/>
+        <app-bucket-table title="Prompts per domain" keyLabel="Domain" [buckets]="loaded.perDomain" [keyNames]="domainNames()"/>
+    </div>
+
+    <section class="metrics__failures">
+        <h3 class="app-section-title">Most recent failures</h3>
+        @if (recentFailures().length) {
+            <v6-message-box [items]="recentFailures()"/>
+        } @else {
+            <p class="app-empty">No failed requests in the selected period.</p>
+        }
+    </section>
+} @else if (loading()) {
+    <v6-loader/>
+}

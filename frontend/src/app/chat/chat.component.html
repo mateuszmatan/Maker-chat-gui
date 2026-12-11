@@ -1,67 +1,58 @@
-<div class="chat-history-sidebar">
+<aside class="chat-sidebar">
     <chat-history-component></chat-history-component>
-</div>
-<div class="chat-container">
-    <div class="messages-container">
-        <div class="messages-column">
-            <div>
-                @if (chatService.conversation$ | async; as conversation) {
-                    <app-chat-bubble-component [msg]="(conversation.actualMessages[0])"/>
-                }
+</aside>
+<section class="chat-main">
+    <div class="chat-toolbar">
+        <button type="button" class="btn btn-secondary btn-medium"
+                (click)="chatService.createNewChat()"
+                [disabled]="(!(chatService.conversation$ | async)?.conversationDomain || (chatService.isChatLoading$ | async))">
+            New Chat
+        </button>
+    </div>
+    <div class="chat-messages">
+        <div class="chat-messages__column">
+            @if ((chatService.conversation$ | async)?.actualMessages?.[0]; as welcomeMessage) {
+                <app-chat-bubble-component [msg]="welcomeMessage"/>
+            }
 
-                <app-domain-picker/>
+            <app-domain-picker/>
 
-                @for (msg of (chatService.conversation$ | async)?.actualMessages; track $index) {
-                    @if ($index != 0) {
-                        <app-chat-bubble-component [msg]="msg"/>
-                    }
+            @for (msg of (chatService.conversation$ | async)?.actualMessages; track $index) {
+                @if ($index != 0) {
+                    <app-chat-bubble-component [msg]="msg"/>
                 }
+            }
 
-                @if (chatService.isChatLoading$ | async) {
-                    <div [class]="'bot-message loading-bubble'">
-                        <img ngSrc="assets/loading.gif" alt="loading" height="15" width="15"
-                             style="margin-right: 10px"/>
-                        Please wait while data is loading...
-                    </div>
-                }
-                <div #scrollAnchor></div>
-            </div>
-        </div>
-        <div class="new-chat-button-container">
-            <button type="button" class="btn btn-primary"
-                    (click)="chatService.createNewChat()"
-                    [disabled]="(!(chatService.conversation$ | async)?.conversationDomain || (chatService.isChatLoading$ | async))">
-                New Chat
-            </button>
+            @if (chatService.isChatLoading$ | async) {
+                <div class="chat-loading" role="status">
+                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    Please wait while data is loading...
+                </div>
+            }
+            <div #scrollAnchor></div>
         </div>
     </div>
-    <div class="input-bar">
-        <div class="ml-5 mt-2">
-    <span v6Tooltip="Please pick domain first"
-          [v6TooltipDisabled]="!!(chatService.conversation$ | async)?.conversationDomain"
-          #tooltip=v6Tooltip>
-      <strong>
-                  <div class="input-area">
+    <div class="chat-input">
+        <div class="chat-input__row"
+             v6Tooltip="Please pick domain first"
+             [v6TooltipDisabled]="!!(chatService.conversation$ | async)?.conversationDomain">
             <input
                     type="text"
                     [(ngModel)]="question"
                     class="user-input"
                     placeholder="Please provide prompt for AIden..."
+                    aria-label="Prompt for AIden"
                     autocomplete="off"
                     (keydown.enter)="onEnterKey($event)"
                     [readOnly]="!(chatService.conversation$ | async)?.conversationDomain"
             />
             <button type="button"
-                    class="btn btn-primary"
-                    style="height: 57px;"
+                    class="btn btn-primary chat-input__ask"
                     (click)="ask()"
-                    [disabled]="chatService.isChatLoading$.getValue() || !question.trim() || !(chatService.conversation$ | async)?.conversationDomain">
+                    [disabled]="(chatService.isChatLoading$ | async) || !question.trim() || !(chatService.conversation$ | async)?.conversationDomain">
                 Ask
                 <svg-icon name="v6-chevron-right"/>
             </button>
         </div>
-      </strong>
-    </span>
-        </div>
     </div>
-</div>
+</section>

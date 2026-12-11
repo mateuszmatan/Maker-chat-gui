@@ -1,34 +1,42 @@
 :host {
-    width: 500px;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    padding: 16px;
+}
+
+.chat-history-header-container {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 12px;
+    color: var(--app-muted);
 }
 
 .history-header {
     font-size: 0.75rem;
     font-weight: 600;
-    color: #aaa;
-    text-transform: uppercase;
     letter-spacing: 0.08rem;
-    padding: 0.5rem 1rem;
+    text-transform: uppercase;
     font-family: 'Calibri', Arial, sans-serif;
 }
 
-.show-all-chats {
+.chat-history-list {
     display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.6rem 1rem;
-    border-radius: 8px;
-    cursor: pointer;
-    background: #1a2a4a;
-    border: 1px solid #e0e0e0;
-    transition: backround 0.2s;
-    font-size: 14px;
-    justify-content: center;
-    color: #a8c3e0;
-    font-family: 'Calibri', Arial, sans-serif;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
 }
 
-.chat-history-header-container {
-    display: flex;
-    flex-direction: row;
+.chat-history-empty {
+    margin: 0;
+    padding: 12px 4px;
+    font-size: 0.85rem;
+    color: var(--app-muted);
+}
+
+.more-chats {
+    width: 100%;
+    margin-top: 12px;
 }

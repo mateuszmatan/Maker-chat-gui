@@ -1,68 +1,57 @@
-:host{
+:host {
+    display: flex;
+    flex-direction: column;
     width: 100%;
-}
-
-.user-message {
-    margin-top: 24px;
-    margin-right: 100px;
-    padding: 20px;
-    background: #f1f3f5;
-    color: #0f4775;
-    border-radius: 6px;
-    border: 1px solid #d9dee5;
-    font-size: 14px;
-    font-family: 'Calibri', Arial, sans-serif;
-    font-weight: 500;
-    width: 80%;
-    align-self: flex-end;
-    justify-self: flex-end;
-    text-align: right;
-    word-break: break-word;
-}
-
-.bot-message {
-    margin-top: 16px;
-    margin-left: 100px;
-    padding: 20px;
-    background: #f1f3f5;
-    color: #0f4775;
-    border: 1px solid #d9dee5;
-    border-radius: 6px;
-    font-size: 14px;
-    font-family: 'Calibri', Arial, sans-serif;
-    width: 80%; /* ZAMIANA z max-width na width */
-    align-self: flex-start;
-    justify-self: flex-start;
-    text-align: left;
-    word-break: break-word;
+    min-width: 0;
 }
 
 .message-text {
+    max-width: 100%;
+    min-width: 0;
+    padding: 14px 18px;
+    border-radius: 2px;
+    font-size: 14px;
+    font-family: 'Calibri', Arial, sans-serif;
     white-space: pre-wrap;
-    word-wrap: break-word;
+    overflow-wrap: anywhere;
+}
+
+.user-message {
+    align-self: flex-end;
+    max-width: min(80%, 760px);
+    margin-top: 24px;
+    border: 1px solid #c9d9ea;
+    background: var(--app-surface-strong);
+    color: var(--app-navy);
+    font-weight: 500;
+}
+
+.bot-message {
+    align-self: flex-start;
+    margin-top: 16px;
+    border: 1px solid var(--app-border);
+    border-left: 3px solid var(--app-blue);
+    background: #ffffff;
+    color: var(--app-blue);
 }
 
 .out-off-message {
-    color: red;
     padding-top: 10px;
+    color: var(--app-red);
+}
+
+.user-date,
+.bot-date {
+    margin-top: 4px;
+    color: var(--app-muted);
+    font-size: 12px;
+    font-family: 'Calibri', Arial, sans-serif;
 }
 
 .user-date {
-    margin-top: 2px;
-    margin-right: 105px;
-    color: #0f4775;
-    font-size: 12px;
-    font-family: 'Calibri', Arial, sans-serif;
-    text-align: right;
     align-self: flex-end;
 }
 
 .bot-date {
-    margin-top: 2px;
-    margin-left: 105px;
-    color: #0f4775;
-    font-size: 12px;
-    font-family: 'Calibri', Arial, sans-serif;
-    text-align: left;
     align-self: flex-start;
 }

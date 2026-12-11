@@ -149,8 +149,8 @@ export class V6PopOverComponent {
         <ul class="v6-single-select__list" role="listbox">
             @for (item of matchingItems; track item.id) {
                 <li role="option" tabindex="0"
-                    [class.v6-single-select__item--selected]="item.id === selectedItem()?.id"
-                    [attr.aria-selected]="item.id === selectedItem()?.id"
+                    [class.v6-single-select__item--selected]="isSelected(item)"
+                    [attr.aria-selected]="isSelected(item)"
                     (click)="selectedItem.set(item)"
                     (keydown.enter)="selectedItem.set(item)">
                     {{ item.title }}
@@ -165,6 +165,11 @@ export class V6SingleSelectComponent {
     selectedItem = model.required<V6SingleSelectListItem>();
     searchText = '';
 
+    isSelected(item: V6SingleSelectListItem): boolean {
+        const selected: V6SingleSelectListItem | undefined = this.selectedItem();
+        return item.id === selected?.id;
+    }
+
     get matchingItems(): V6SingleSelectListItem[] {
         const searched = this.searchText.trim().toLowerCase();
         return this.items.filter(item => item.title.toLowerCase().includes(searched));
@@ -178,7 +183,7 @@ export class V6SingleSelectComponent {
             <article class="v6-message-box__item">
                 <h3 class="v6-message-box__header">{{ item.header }}</h3>
                 <p class="v6-message-box__content">{{ item.content }}</p>
-                <a [href]="item.url">Read More</a>
+                <a class="v6-message-box__link" [href]="item.url">Read More</a>
             </article>
         }
     `,
