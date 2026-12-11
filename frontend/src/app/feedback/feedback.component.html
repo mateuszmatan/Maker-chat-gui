@@ -1,0 +1,49 @@
+<div class="feedback-container">
+    <!-- After submission: confirmation message -->
+    @if (submitted) {
+        <div class="feedback-thanks">
+            @if (alreadySubmitted) {
+                Feedback already submitted for this answer.
+            } @else {
+                Thanks for your feedback.
+            }
+        </div>
+    } @else {
+        <!-- Default state: thumbs up or down -->
+        <div class="feedback-buttons">
+            <button class="feedback-btn" (click)="onThumbsUp()" [disabled]="isSubmitting" title="Helpful">
+                👍
+            </button>
+            <button class="feedback-btn" (click)="onThumbsDown()" [disabled]="isSubmitting" title="Not helpful">
+                👎
+            </button>
+        </div>
+        <!-- Negative feedback form which only shows after thumbs down) -->
+        @if (showForm) {
+            <div class="feedback-form">
+                <label class="feedback-label">What best describes the issue?</label>
+                <select class="feedback-select" [(ngModel)]="selectedReasonId">
+                    <option [ngValue]="undefined" disabled selected>Select an issue…</option>
+                    @for (reason of reasons; track reason.reasonId) {
+                        <option [ngValue]="reason.reasonId">{{ reason.reasonName }}</option>
+                    }
+                </select>
+                <textarea
+                        class="feedback-comment"
+                        [(ngModel)]="comment"
+                        placeholder="Additional comments (optional)"
+                        rows="3">
+</textarea>
+                <div class="feedback-actions">
+                    <button class="feedback-cancel" (click)="cancel()">Cancel</button>
+                    <button
+                            class="feedback-submit"
+                            (click)="onSubmitNegative()"
+                            [disabled]="selectedReasonId == null || isSubmitting">
+                        Submit
+                    </button>
+                </div>
+            </div>
+        }
+    }
+</div>

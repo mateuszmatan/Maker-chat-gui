@@ -1,0 +1,152 @@
+:host {
+  display: block;
+  width: 100%;
+}
+
+/* Container fits inside .bot-message bubble */
+.result-table-wrapper {
+  overflow: auto;
+  max-width: 100%;
+  min-height: 130px;
+  position: relative; /* anchor the bottom-right menu */
+}
+
+/* Table styling */
+.chat-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+  background: #ffffff;
+}
+
+.chat-table th,
+.chat-table td {
+  border: 1px solid #e6e6e6;
+  padding: 6px 8px;
+  vertical-align: top;
+  color: #0f4775; /* align with bubble typography */
+}
+
+/* Clickable headers */
+.chat-table th.sortable {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.chat-table th.sortable:hover {
+  background-color: #f7f7f7;
+}
+
+.sort-indicator {
+  margin-left: 6px;
+  font-size: 0.8em;
+  opacity: 0.7;
+}
+
+/* ---------- bottom-right actions ---------- */
+
+.bubble-actions {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  z-index: 2;
+}
+
+/* Small circular ghost button (kebab) */
+.kebab-btn {
+  -webkit-tap-highlight-color: transparent;
+  appearance: none;
+  border: 1px solid #dbe6f2;
+  background: #ffffff;
+  color: #0f4775;
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(15, 71, 117, 0.08);
+  transition: background-color 120ms ease, border-color 120ms ease,
+              box-shadow 120ms ease, transform 50ms ease;
+}
+
+.kebab-btn:hover {
+  background: #f4f8fc;
+  border-color: #b7cde6;
+}
+
+.kebab-btn:active {
+  transform: translateY(0.5px);
+}
+
+.kebab-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(15, 71, 117, 0.18);
+}
+
+.kebab-btn:disabled {
+  background: #f7f7f7;
+  color: #99a7b5;
+  border-color: #ececec;
+  cursor: not-allowed;
+}
+
+.kebab-icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* Popover menu */
+.action-menu {
+  position: absolute;
+  right: 0;
+  bottom: 40px; /* sits just above the kebab */
+  min-width: 160px;
+  background: #ffffff;
+  border: 1px solid #e6eef7;
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(15, 71, 117, 0.12);
+  padding: 6px;
+}
+
+.menu-item {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  color: #0f4775;
+  font-weight: 600;
+  font-size: 0.9rem;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.menu-item span {
+  white-space: nowrap;
+}
+
+.menu-item:hover {
+  background: #f4f8fc;
+}
+
+.menu-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+
+.bubble-actions { opacity: 0; pointer-events: none; transition: opacity 120ms ease; }
+.result-table-wrapper:hover .bubble-actions,
+.result-table-wrapper:focus-within .bubble-actions {
+  opacity: 1; pointer-events: auto;
+}

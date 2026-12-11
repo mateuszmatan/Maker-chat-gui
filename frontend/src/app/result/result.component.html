@@ -1,0 +1,124 @@
+<!-- Render nothing if no data -->
+<ng-container *ngIf="result && result.headers && result.headers.length > 0; else noData">
+
+    @if (isExporting) {
+        <v6-loader [coverParent]="true" ></v6-loader>
+    }
+
+  <div class="result-table-wrapper">
+    <table class="chat-table" role="table">
+      <thead>
+        <tr>
+          <th
+            *ngFor="let h of result!.headers; let i = index"
+            class="sortable"
+            scope="col"
+            tabindex="0"
+            role="button"
+            (click)="headerClicked(i)"
+            (keydown.enter)="headerClicked(i)"
+            (keydown.space)="headerClicked(i)"
+            [attr.aria-sort]="sortCol === i ? (sortDir === 'asc' ? 'ascending' : 'descending'): 'none'"
+            >
+            <span>{{ h }}</span>
+            <span class="sort-indicator" *ngIf="sortCol === i">
+              {{ sortDir === 'asc' ? '▲' : '▼' }}
+            </span>
+          </th>
+        </tr>
+      </thead>
+
+      <tbody>
+        <tr *ngFor="let row of sortedRows; trackBy: trackByIdx">
+          <td *ngFor="let cell of row.values; let ci = index">
+            <!-- Render only up to headers length -->
+            <ng-container *ngIf="ci < result!.headers.length; else skip">
+              {{ cell }}
+            </ng-container>
+            <ng-template #skip></ng-template>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- Bottom-right menu -->
+
+      @if (!isExporting) {
+    <div class="bubble-actions">
+      <button
+        type="button"
+        class="kebab-btn"
+        [attr.aria-expanded]="menuOpen"
+        aria-haspopup="menu"
+        [attr.aria-controls]="menuId"
+        (click)="toggleMenu($event)"
+        [disabled]="!hasData"
+        title="More actions"
+      >
+        <!-- vertical kebab icon -->
+        <svg class="kebab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="5" r="1.8" fill="currentColor"></circle>
+          <circle cx="12" cy="12" r="1.8" fill="currentColor"></circle>
+          <circle cx="12" cy="19" r="1.8" fill="currentColor"></circle>
+        </svg>
+      </button>
+
+      <div
+        *ngIf="menuOpen"
+        [id]="menuId"
+        class="action-menu"
+        role="menu"
+        (click)="$event.stopPropagation()"
+        (keydown.escape)="closeMenu()"
+      >
+        <!-- CSV -->
+        <button
+          type="button"
+          class="menu-item"
+          role="menuitem"
+          (click)="onExportCsvClicked()"
+        >
+          <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path
+              fill="currentColor"
+              d="M12 3a1 1 0 0 1 1 1v8.586l2.293-2.293a1 1 0 1 1 1.414 1.414l-4 4a1
+                 1 0 0 1-1.414 0l-4-4A1 1 0 0 1 8.707 10.293L11 12.586V4a1 1 0 0 1 1-1z"
+            />
+            <path
+              fill="currentColor"
+              d="M5 17a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H6a1 1 0 0 1-1-1z"
+            />
+          </svg>
+          <span>Export to CSV</span>
+        </button>
+
+        <!-- XLSX -->
+        <button
+          type="button"
+          class="menu-item"
+          role="menuitem"
+          (click)="onExportXlsxClicked()"
+        >
+          <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+           <path
+              fill="currentColor"
+              d="M12 3a1 1 0 0 1 1 1v8.586l2.293-2.293a1 1 0 1 1 1.414 1.414l-4 4a1
+                 1 0 0 1-1.414 0l-4-4A1 1 0 0 1 8.707 10.293L11 12.586V4a1 1 0 0 1 1-1z"
+            />
+            <path
+              fill="currentColor"
+              d="M5 17a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H6a1 1 0 0 1-1-1z"
+            />
+          </svg>
+          <span>Export to XLSX</span>
+        </button>
+
+      </div>
+    </div>
+      }
+  </div>
+</ng-container>
+
+<ng-template #noData>
+  <!-- empty bubble -->
+</ng-template>

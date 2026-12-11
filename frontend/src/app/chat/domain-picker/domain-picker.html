@@ -1,0 +1,35 @@
+<ng-container>
+    @if ((((userService.userData$ | async)?.domains)?.length ?? 0) > 1) {
+        <div>
+            <div class="row">
+                <div class="col-md-6">
+                    <v6-pop-over #singleSelectPopover
+                                 [buttonTemplateRef]="button"
+                                 [header]="domainHeaderText()"
+                                 [contentTemplateRef]="popoverContent"
+                                 [customFooter]="customFooter"
+                                 [disabled]="isDropdownDisabled || (chatService.isChatLoading$ | async) ?? true"
+                                 [removeContentWhenClosed]="false">
+                    </v6-pop-over>
+                    <ng-template #popoverContent>
+                        <div>
+                            <v6-single-select [items]="(domainList$ | async) ?? []"
+                                              [searchPlaceholder]="'Select your domain'"
+                                              [(selectedItem)]="domainItem"
+                                              (selectedItemChange)="pickDomain()">
+                            </v6-single-select>
+                        </div>
+                    </ng-template>
+                    <ng-template #button>
+                        <button class="btn btn-filter btn-filter--caret-icon">{{domainButtonText()}}</button>
+                    </ng-template>
+                    <ng-template #customFooter>
+                        <div>
+                            <button class="btn btn-secondary btn-medium" (click)="closePopover()">Close</button>
+                        </div>
+                    </ng-template>
+                </div>
+            </div>
+        </div>
+    }
+</ng-container>

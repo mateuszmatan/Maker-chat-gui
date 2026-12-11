@@ -1,0 +1,9 @@
+@if (shouldShowInfuseHeader$ | async) {
+    <div id="dce-common-header" class="mocked-header" ngNonBindable></div>
+} @else {
+    <header class="mocked-header">
+        Mocked infuse header for local development,
+        User name : {{ (this.userService.userData$ | async)?.name }},
+        App name: {{ hostApplication }}
+    </header>
+}

@@ -1,0 +1,46 @@
+<ng-container>
+    @if (msg.type === 'user') {
+    <div [class]="'message-text user-message'">
+        {{ msg.text }}
+    </div>
+    <div class="user-date">
+        {{ msg.timestamp | bbhDate}}
+    </div>
+    } @else if (msg.type === 'bot' && !msg.dataTable) {
+    <div [class]="'message-text bot-message'">
+        @for (part of textParts; track $index) {<span [style.font-weight]="part.bold ? 'bold' : null">{{ part.text }}</span>}
+        @if (msg.sql) {
+        <app-sql-bubble [sqlCode]="msg.sql"></app-sql-bubble>
+        }
+    </div>
+    <div class="bot-date">
+        {{ msg.timestamp | bbhDate}}
+    </div>
+    @if (msg.eventId) {
+    <app-feedback [eventId]="msg.eventId"></app-feedback>
+    }
+    } @else if (msg.type === 'bot' && msg.dataTable) {
+    <div [class]="'message-text bot-message'">
+        <app-result [result]="msg.dataTable" [eventId]="msg.dataTable.eventId"></app-result>
+        @if (msg.dataTable.actualCount < msg.dataTable.totalCount){
+        <div class="out-off-message">
+            Displaying <strong>{{ msg.dataTable.actualCount }}</strong> out of
+            <strong>{{ msg.dataTable.totalCount }}</strong> rows. To see more, export to CSV/XLS
+        </div>
+        }
+        @if (msg.sql) {
+        <app-sql-bubble [sqlCode]="msg.sql"></app-sql-bubble>
+        }
+    </div>
+    <div class="bot-date">
+        {{ msg.timestamp | bbhDate}}
+    </div>
+    @if (msg.eventId) {
+    <app-feedback [eventId]="msg.eventId"></app-feedback>
+    }
+    } @else {
+    <div [class]="'message-text bot-message'">
+        Some unknown error occurred.
+    </div>
+    }
+</ng-container>

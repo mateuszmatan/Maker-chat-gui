@@ -1,0 +1,11 @@
+<div class="chat-bubble">
+    <div class="bubble-content">
+        <button class="toggle-btn" (click)="toggleDropdown()" [class.open]="isOpen">
+            SQL <span class="arrow">&#9662;</span>
+        </button>
+    </div>
+
+    <div class="sql-dropdown" [class.show]="isOpen">
+        <pre><code>{{ sqlCode }}</code></pre>
+    </div>
+</div>
