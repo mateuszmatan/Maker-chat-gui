@@ -12,25 +12,21 @@ pipeline {
   }
 
   environment {
-    // npm defaults
     npm_config_registry   = 'http://tools.bbh.com/nexus/repository/npm-group'
     npm_config_strict_ssl = 'false'
     npm_config_cafile     = '/etc/ssl/certs/corp-ca.pem'
     CI                    = 'true'
 
-    // Node 20 pinned
     NODEJS_VERSION = '20.19.5'
     NODE_FILE_NAME = "node-linux-x64-${NODEJS_VERSION}.tgz"
     NODE_DIR       = ".node20"
     NODE_BIN       = "${WORKSPACE}/${NODE_DIR}/bin"
     NODE_DIST_URL  = "https://tools.bbh.com/nexus/repository/npm-group/node-linux-x64/-/${NODE_FILE_NAME}"
 
-    // NPM 10 (dobierz wersję, u nas zgodnie z logami 10.8.2)
     NPM_VERSION   = '10.2.3'
     NPM_FILE_NAME = "npm-${NPM_VERSION}.tgz"
     NPM_DIST_URL  = "https://tools.bbh.com/nexus/repository/EXT_NPMJS/npm/-/${NPM_FILE_NAME}"
 
-    // safe PATH base (no global node)
     PATH_BASE      = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/sbin"
 
     NEXUS_SNAPSHOT_URL = 'https://tools.bbh.com/nexus/content/repositories/snapshots/'
@@ -73,7 +69,6 @@ pipeline {
           tar -xvzf "/tmp/${NODE_FILE_NAME}" -C "${WORKSPACE}/${NODE_DIR}" --strip-components=1
 
           mkdir -p "${WORKSPACE}/bin"
-          # node wrapper
           cat > "${WORKSPACE}/bin/node" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -92,18 +87,14 @@ EOF
         sh '''
           set -euo pipefail
           echo "---- INSTALL NPM ${NPM_VERSION} into ${WORKSPACE}/${NODE_DIR} ----"
-          # Pobierz tarball npm
           curl -fsk "${NPM_DIST_URL}" --output "/tmp/${NPM_FILE_NAME}"
-          # npm tarball rozpakowuje się do katalogu 'package'
           mkdir -p "${WORKSPACE}/${NODE_DIR}/lib/node_modules"
           tar -xvzf "/tmp/${NPM_FILE_NAME}" -C "${WORKSPACE}/${NODE_DIR}/lib/node_modules"
 
-          # Przenieś 'package' -> 'npm' (standardowa struktura)
           if [ -d "${WORKSPACE}/${NODE_DIR}/lib/node_modules/package" ]; then
             mv "${WORKSPACE}/${NODE_DIR}/lib/node_modules/package" "${WORKSPACE}/${NODE_DIR}/lib/node_modules/npm"
           fi
 
-          # Utwórz wrappery npm/npx bazujące na npm-cli.js
           mkdir -p "${WORKSPACE}/bin"
           cat > "${WORKSPACE}/bin/npm" <<'EOF'
 #!/usr/bin/env bash
@@ -115,7 +106,6 @@ EOF
 #!/usr/bin/env bash
 set -euo pipefail
 NODE_DIR="$(dirname "$0")/../.node20"
-# npx == npm exec
 exec "${NODE_DIR}/bin/node" "${NODE_DIR}/lib/node_modules/npm/bin/npm-cli.js" exec "$@"
 EOF
           chmod +x "${WORKSPACE}/bin/npm" "${WORKSPACE}/bin/npx"
@@ -214,7 +204,6 @@ EOF
     stage('SonarQube Analysis') {  
       steps {
         echo "sonar here"
-        // sh './gradlew sonar'
       }
     }
 

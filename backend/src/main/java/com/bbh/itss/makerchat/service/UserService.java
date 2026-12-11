@@ -51,7 +51,6 @@ public class UserService {
                         newUser.setUserLanId(userWebId);
                         newUser.setUserName(StringUtils.hasText(currentUser.getName()) ? currentUser.getName() : userWebId);
                         newUser.setCreatedBy(SYSTEM_USER);
-                        //newUser.setPermissionList(String.join(",", currentUser.getProductPermissions()));
                         newUser.setPermissionList("read");
                         UserProfile savedUser = userRepository.save(newUser);
                         log.info("Created new user with id: {} for username: {}.", savedUser.getUserId(), userWebId);

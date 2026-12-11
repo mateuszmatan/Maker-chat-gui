@@ -1,1 +1,1 @@
-import 'zone.js'; // Wymagane przez Angular
+import 'zone.js';

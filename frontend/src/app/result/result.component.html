@@ -1,4 +1,3 @@
-<!-- Render nothing if no data -->
 <ng-container *ngIf="result && result.headers && result.headers.length > 0; else noData">
 
     @if (isExporting) {
@@ -31,7 +30,6 @@
       <tbody>
         <tr *ngFor="let row of sortedRows; trackBy: trackByIdx">
           <td *ngFor="let cell of row.values; let ci = index">
-            <!-- Render only up to headers length -->
             <ng-container *ngIf="ci < result!.headers.length; else skip">
               {{ cell }}
             </ng-container>
@@ -40,8 +38,6 @@
         </tr>
       </tbody>
     </table>
-
-    <!-- Bottom-right menu -->
 
       @if (!isExporting) {
     <div class="bubble-actions">
@@ -55,7 +51,6 @@
         [disabled]="!hasData"
         title="More actions"
       >
-        <!-- vertical kebab icon -->
         <svg class="kebab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <circle cx="12" cy="5" r="1.8" fill="currentColor"></circle>
           <circle cx="12" cy="12" r="1.8" fill="currentColor"></circle>
@@ -71,7 +66,6 @@
         (click)="$event.stopPropagation()"
         (keydown.escape)="closeMenu()"
       >
-        <!-- CSV -->
         <button
           type="button"
           class="menu-item"
@@ -92,7 +86,6 @@
           <span>Export to CSV</span>
         </button>
 
-        <!-- XLSX -->
         <button
           type="button"
           class="menu-item"
@@ -120,5 +113,4 @@
 </ng-container>
 
 <ng-template #noData>
-  <!-- empty bubble -->
 </ng-template>

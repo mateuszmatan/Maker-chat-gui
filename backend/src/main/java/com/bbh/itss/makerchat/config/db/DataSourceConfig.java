@@ -17,7 +17,7 @@ import javax.sql.DataSource;
 @Configuration
 @EnableOISScanning
 @RequiredArgsConstructor
-@DependsOn("conversionService") // ensures that OIS conversionService is initialized first
+@DependsOn("conversionService")
 public class DataSourceConfig {
 
     private final DbProperties props;
@@ -27,7 +27,6 @@ public class DataSourceConfig {
 
     @Bean
     public DataSource dataSource() {
-        // DEBUG: shows which database / user / schema the application really connects to (password is never logged)
         log.info("[DB-CONFIG] building DataSource: url={}, username={}, driver={}, defaultSchema={}, timeZone={}, showSql={}",
                 props.getUrl(), props.getUsername(), props.getDriverClassName(),
                 props.getDefaultSchema(), props.getTimeZone(), props.getShowSql());

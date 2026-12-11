@@ -9,7 +9,6 @@ import java.util.regex.Pattern;
 @Slf4j
 public class QueryValidator {
 
-    //No insert, update, delete nor drop allowed
     private static final Pattern FORBIDDEN_COMMANDS = Pattern.compile("^\\s*(INSERT|UPDATE|DELETE|DROP|ALTER|MERGE)", Pattern.CASE_INSENSITIVE);
 
     public static boolean isQueryValid(String query) {

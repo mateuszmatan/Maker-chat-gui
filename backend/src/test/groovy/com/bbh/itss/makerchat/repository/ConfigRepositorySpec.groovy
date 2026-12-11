@@ -27,18 +27,6 @@ class ConfigRepositorySpec extends Specification {
         configRepository.save(config)
     }
 
-//    def "findByConfigId - should correctly retrieve config"() {
-//        when: "retrieving config by configId should return a valid config entity"
-//        def result = configRepository.findByConfigId(1)
-//
-//        then: "config should be present and match setup config object"
-//        result.isPresent()
-//        def unwrappedResult = result.get()
-//        unwrappedResult.configId == 1
-//        unwrappedResult.createdBy == "testUser"
-//        unwrappedResult.mappingFile == "testMappingFile"
-//    }
-
     def "findByDomainIdAndConfigVersion - should return Optional empty for non existing pair"() {
         when: "retrieving config by non existing domain id and config version pair"
         def result = configRepository.findByDomainIdAndConfigVersion(999L, -5L)

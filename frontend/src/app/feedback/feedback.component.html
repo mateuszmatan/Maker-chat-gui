@@ -1,5 +1,4 @@
 <div class="feedback-container">
-    <!-- After submission: confirmation message -->
     @if (submitted) {
         <div class="feedback-thanks">
             @if (alreadySubmitted) {
@@ -9,7 +8,6 @@
             }
         </div>
     } @else {
-        <!-- Default state: thumbs up or down -->
         <div class="feedback-buttons">
             <button class="feedback-btn" (click)="onThumbsUp()" [disabled]="isSubmitting" title="Helpful">
                 👍
@@ -18,7 +16,6 @@
                 👎
             </button>
         </div>
-        <!-- Negative feedback form which only shows after thumbs down) -->
         @if (showForm) {
             <div class="feedback-form">
                 <label class="feedback-label">What best describes the issue?</label>

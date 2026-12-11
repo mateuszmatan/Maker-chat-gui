@@ -103,8 +103,6 @@ export class ChatService {
                     const isNewCHat = actualConversation.groupId === undefined;
                     actualConversation.groupId = response.groupId;
 
-                    // When KDB (or SQL validation) fails, `message` holds the error text and
-                    // `sql` / `kdbSql` still carry what was generated, so they are shown together.
                     const botDefault: ChatBubble = {
                         type: 'bot',
                         text: response.message,
@@ -125,7 +123,6 @@ export class ChatService {
                 error: (err: any) => {
                     console.error('Chat error:', err);
 
-                    // If the backend still sent a JSON body (message / sql / kdbSql), use it
                     const body = err && typeof err.error === 'object' && err.error !== null ? err.error : undefined;
                     const errorText: string = body?.message ?? 'Error occurred during response generation.';
 

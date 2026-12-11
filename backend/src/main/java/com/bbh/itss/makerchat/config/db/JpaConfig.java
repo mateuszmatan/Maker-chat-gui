@@ -55,7 +55,6 @@ public class JpaConfig {
         jpaProps.put("hibernate.show_sql", props.getShowSql());
         jpaProps.put("hibernate.jdbc.time_zone", props.getTimeZone());
 
-        // DEBUG: readable SQL with a comment saying which entity/query produced it
         jpaProps.put("hibernate.format_sql", "true");
         jpaProps.put("hibernate.use_sql_comments", "true");
 

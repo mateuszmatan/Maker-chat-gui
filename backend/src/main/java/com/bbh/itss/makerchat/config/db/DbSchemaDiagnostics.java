@@ -21,17 +21,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 
-/**
- * TEMPORARY debugging helper for ORA-00942 (table or view does not exist).
- *
- * 1. Runs at startup and checks that EVERY table mapped by a JPA entity is reachable
- *    with the current connection (user + schema).
- * 2. Can be called on demand (see UserController) when ORA-00942 happens.
- * 3. Static logDbFailure(...) prints the failing SQL statement + Oracle error code of any exception,
- *    which is the only place where Hibernate tells which table is missing.
- *
- * Search the logs for the prefix [DB-DIAG].
- */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -52,7 +41,6 @@ public class DbSchemaDiagnostics {
         }
     }
 
-    /** Checks every entity table and logs which ones are missing. Never throws. */
     public void runDiagnostics(String reason) {
         log.warn("[DB-DIAG] ===== schema diagnostics started (reason: {}) =====", reason);
         log.warn("[DB-DIAG] configured db.audit.url={}, username={}, defaultSchema={}",
@@ -110,7 +98,6 @@ public class DbSchemaDiagnostics {
         }
     }
 
-    /** @return true when the table can be queried with the current connection */
     private boolean checkTable(Connection con, String entityName, String tableName) {
         if (!SAFE_NAME.matcher(tableName).matches()) {
             log.warn("[DB-DIAG] skipping table '{}' (entity {}): name needs quoting", tableName, entityName);
@@ -130,7 +117,6 @@ public class DbSchemaDiagnostics {
         }
     }
 
-    /** Looks for an object with the same name in other schemas: hints at a wrong schema or a missing grant. */
     private void logWhereObjectExists(Connection con, String tableName) {
         String sql = "SELECT owner, object_type FROM all_objects WHERE object_name = ? "
                 + "AND object_type IN ('TABLE','VIEW','SYNONYM')";
@@ -154,14 +140,6 @@ public class DbSchemaDiagnostics {
         }
     }
 
-    // ------------------------------------------------------------------------------------------
-    // Exception helper
-    // ------------------------------------------------------------------------------------------
-
-    /**
-     * Walks the cause chain and logs everything useful about a DB failure:
-     * the SQL statement Hibernate was executing (contains the missing table name), the ORA code and SQLState.
-     */
     public static void logDbFailure(String where, Throwable error) {
         log.error("[DB-DIAG] DB failure in {}: {}", where, error == null ? "null" : error.toString());
         Throwable t = error;

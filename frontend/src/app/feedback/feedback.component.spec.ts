@@ -29,7 +29,6 @@ describe('FeedbackComponent', () => {
     it('should create', () => {
         expect(component).toBeTruthy();
     });
-    // --- Thumbs up ---
     it('should submit positive feedback immediately on thumbs up', () => {
         feedbackServiceMock.submitFeedback.and.returnValue(of(new HttpResponse<string>({ status: 200, body: 'Thanks for your feedback' })));
         component.onThumbsUp();
@@ -41,7 +40,6 @@ describe('FeedbackComponent', () => {
         });
         expect(component.submitted).toBeTrue();
     });
-    // --- Thumbs down opens form and loads reasons ---
     it('should open the form and load reasons on thumbs down', () => {
         feedbackServiceMock.getReasons.and.returnValue(of([
             { reasonId: 1, reasonName: 'Wrong result' },
@@ -52,13 +50,11 @@ describe('FeedbackComponent', () => {
         expect(feedbackServiceMock.getReasons).toHaveBeenCalled();
         expect(component.reasons.length).toBe(2);
     });
-    // --- Submit blocked without a reason ---
     it('should not submit negative feedback when no reason is selected', () => {
         component.selectedReasonId = undefined;
         component.onSubmitNegative();
         expect(feedbackServiceMock.submitFeedback).not.toHaveBeenCalled();
     });
-    // --- Successful negative submit ---
     it('should submit negative feedback with a reason and show confirmation', () => {
         feedbackServiceMock.submitFeedback.and.returnValue(of(new HttpResponse<string>({ status: 200, body: 'Thanks for your feedback' })));
         component.selectedReasonId = 1;
@@ -73,7 +69,6 @@ describe('FeedbackComponent', () => {
         expect(component.submitted).toBeTrue();
         expect(component.showForm).toBeFalse();
     });
-    // --- 409 already submitted ---
     it('should show already-submitted message when backend returns 409', () => {
         feedbackServiceMock.submitFeedback.and.returnValue(
             throwError(() => ({ status: 409 }))
@@ -82,7 +77,6 @@ describe('FeedbackComponent', () => {
         expect(component.alreadySubmitted).toBeTrue();
         expect(component.submitted).toBeTrue();
     });
-    // --- Non-409 error ---
     it('should notify error on a non-409 failure', () => {
         feedbackServiceMock.submitFeedback.and.returnValue(
             throwError(() => ({ status: 500 }))
@@ -92,7 +86,6 @@ describe('FeedbackComponent', () => {
         expect(component.submitted).toBeFalse();
     });
 
-    // --- Cancel resets without submitting ---
     it('should reset the form on cancel without submitting', () => {
         component.showForm = true;
         component.selectedReasonId = 1;

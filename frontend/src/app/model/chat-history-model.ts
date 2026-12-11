@@ -97,5 +97,4 @@ export const getBasicMessage = (): ChatBubble => {
     } as ChatBubble;
 }
 export const lotDomainsWelcomeText: string = 'Welcome to AIden! \n Please select a domain to get started, so I can provide the most relevant assistance.'
-// text between ** ** is rendered in bold by ChatBubbleComponent
 export const oneDomainWelcomeText = (domain: string) => (`Welcome to AIden! \n You’re currently in the **${domain}** domain. How can I assist you today?`);

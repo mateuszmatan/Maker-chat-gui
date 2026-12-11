@@ -42,16 +42,9 @@ public class AIApiService {
     @Value("${api.ai-lab.token}")
     private String bearerToken;
 
-    /** Upper bound for one AI call. Optional property, defaults to 120 seconds. */
     @Value("${api.ai-lab.timeoutSeconds:120}")
     private long timeoutSeconds;
 
-    /**
-     * Calls the AI Lab endpoint and returns the value of "result.sql".
-     *
-     * @throws AiLabException always (never a bare RuntimeException) when the call fails, with a reason
-     *                        and a user-friendly message describing what went wrong.
-     */
     public String callAIApi(AIRequest requestBody) {
         String jsonResponse;
         try {
@@ -104,7 +97,6 @@ public class AIApiService {
         return sql;
     }
 
-    /** Maps any low level failure (timeout, connection, TLS, parsing...) to an AiLabException. */
     private AiLabException classify(Exception e) {
         Throwable found = findInChain(e, t -> t instanceof AiLabException);
         if (found != null) {

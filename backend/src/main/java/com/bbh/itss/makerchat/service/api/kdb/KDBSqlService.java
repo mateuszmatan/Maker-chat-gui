@@ -92,7 +92,6 @@ public class KDBSqlService {
         return "KDB service is temporarily unavailable (HTTP 503)" + (detail.isEmpty() ? "" : ": " + detail);
     }
 
-    /** The KDB service answers errors with a KdbResponse JSON; anything else (proxy / HTML page) is handled too. */
     private KdbResponse parseErrorBody(String body) {
         if (body == null || body.isBlank()) {
             return null;

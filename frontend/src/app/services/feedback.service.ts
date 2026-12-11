@@ -8,8 +8,8 @@ export interface FeedbackIssueReason {
 export interface FeedbackRequest {
     eventId: number;
     isPositive: boolean;
-    issueReasonId?: number;   // omitted/undefined for positive
-    comment?: string;          // optional
+    issueReasonId?: number;
+    comment?: string;
 }
 @Injectable({ providedIn: 'root' })
 export class FeedbackService {

@@ -3,10 +3,6 @@ package com.bbh.itss.makerchat.validator;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-/**
- * Cheap pre-flight checks on LLM generated SQL before it is sent to KDB.
- * Returns a human readable reason when the SQL is not worth executing.
- */
 public final class KdbSqlValidator {
 
     private static final Pattern STARTS_WITH_SELECT =

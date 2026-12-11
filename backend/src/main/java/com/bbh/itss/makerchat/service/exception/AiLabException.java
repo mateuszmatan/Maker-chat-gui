@@ -3,12 +3,6 @@ package com.bbh.itss.makerchat.service.exception;
 import static com.bbh.itss.makerchat.utils.ErrorMessages.abbreviate;
 import static com.bbh.itss.makerchat.utils.ErrorMessages.rootMessage;
 
-/**
- * Thrown when the SQL-generation step (AI Lab / LLM call) fails.
- * <p>
- * Carries a user-friendly message (shown in the chat UI) and a technical message
- * (used for logs / Splunk), so the caller can tell the user WHY the answer could not be produced.
- */
 public class AiLabException extends RuntimeException {
 
     public enum Reason {
@@ -44,7 +38,6 @@ public class AiLabException extends RuntimeException {
         return httpStatus;
     }
 
-    /** Text that is safe to show in the chat UI. */
     public String getUserMessage() {
         return userMessage;
     }

@@ -40,11 +40,6 @@ public class ExportService {
     private final EventRepository eventRepository;
     private final ObjectMapper objectMapper;
 
-    /**
-     * Supports both stored response formats:
-     *  - KDB / FX:   {"dataTable":[{...},{...}], "columns":["a","b"], "executedSql":"...", ...}
-     *  - IDF / FA:   [{...},{...}]
-     */
     public ExportDataTable getExportDataForEvent(long eventId) {
         Event event = eventRepository.findById(eventId).orElseThrow(() -> new EntityNotFoundException("Event not found: " +
                 eventId));
@@ -83,7 +78,6 @@ public class ExportService {
             results = List.of();
         }
 
-        // fall back to the keys of the first row when the response carries no column list
         if (headers.isEmpty() && !results.isEmpty()) {
             headers.addAll(results.get(0).keySet());
         }
@@ -143,7 +137,6 @@ public class ExportService {
             CreationHelper creationHelper = wb.getCreationHelper();
             Sheet sheet = wb.createSheet("Data");
 
-            // ----- Styles -----
             CellStyle headerStyle = wb.createCellStyle();
             Font headerFont = wb.createFont();
             headerFont.setBold(true);
@@ -159,7 +152,6 @@ public class ExportService {
             CellStyle numberStyle = wb.createCellStyle();
             numberStyle.setDataFormat(creationHelper.createDataFormat().getFormat("#,##0.00"));
 
-            // ----- Header row -----
             Row header = sheet.createRow(0);
             List<String> headers = table.getHeaders();
             for (int c = 0; c < headers.size(); c++) {
@@ -168,7 +160,6 @@ public class ExportService {
                 cell.setCellStyle(headerStyle);
             }
 
-            // ----- Data rows -----
             List<List<Object>> rows = table.getRows();
             for (int r = 0; r < rows.size(); r++) {
                 Row row = sheet.createRow(r + 1);
@@ -179,16 +170,13 @@ public class ExportService {
                 }
             }
 
-            // ----- Auto-size columns -----
             for (int c = 0; c < headers.size(); c++) {
                 try {
                     sheet.autoSizeColumn(c);
                 } catch (Exception ignored) {
-                    //
                 }
             }
 
-            // ----- Output -----
             ByteArrayOutputStream bos = new ByteArrayOutputStream(64 * 1024);
             wb.write(bos);
             wb.dispose();
@@ -222,16 +210,13 @@ public class ExportService {
 
         String s = String.valueOf(value);
 
-        // Try number parsing
         try {
             String norm = s.replace(",", "");
 
-            // Optional guard against extremely large inputs
             if (norm.length() <= 64) {
                 ParsePosition pos = new ParsePosition(0);
                 Number n = NumberFormat.getInstance(Locale.ROOT).parse(norm, pos);
 
-                // Only accept if the whole string was parsed
                 if (n != null && pos.getIndex() == norm.length()) {
                     double d = n.doubleValue();
                     cell = row.createCell(col, NUMERIC);
@@ -244,7 +229,6 @@ public class ExportService {
             throw new Exception(e);
         }
 
-        // Try date parsing (ISO or common formats)
         Date date = tryParseDate(s);
         if (date != null) {
             cell = row.createCell(col, NUMERIC);
@@ -253,20 +237,17 @@ public class ExportService {
             return;
         }
 
-        // Fallback: plain string
         cell = row.createCell(col, STRING);
         cell.setCellValue(s);
     }
 
     private static Date tryParseDate(String text) {
-        // ISO-8601
         try {
             Instant inst = Instant.parse(text);
             return Date.from(inst);
         } catch (DateTimeParseException ignored) {
         }
 
-        // Local date/time patterns
         String[] patterns = {
                 "yyyy-MM-dd'T'HH:mm:ss'Z'",
                 "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
@@ -290,11 +271,10 @@ public class ExportService {
     }
 
     public String safeFileBase(String name) {
-        // keep alnum, underscore, hyphen; remove spaces and pluses explicitly; trim leftover dots/hyphens
         String base = (name == null || name.isBlank() ? "export" : name);
-        base = base.replace('+', ' ')                // turn '+' into space first (common from UI)
+        base = base.replace('+', ' ')
                 .trim()
-                .replaceAll("[^\\w-]+", "");      // keep [A-Za-z0-9_ -], but we removed spaces above
+                .replaceAll("[^\\w-]+", "");
         if (base.isEmpty()) base = "export";
         return base;
     }

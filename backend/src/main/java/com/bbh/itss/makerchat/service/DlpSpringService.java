@@ -24,7 +24,7 @@ public class DlpSpringService {
         log.info("Starting job refreshSensitiveData");
         Set<String> result = sqlProxyService.querySecureDataWithRetry()
                 .stream().filter(Objects::nonNull).collect(Collectors.toSet());
-        result.add("bloomberg evaluations"); // TODO remove this line once we get ALL TS from DB and not for 2 days only
+        result.add("bloomberg evaluations");
 
         log.info("Job refreshSensitiveData fired successfully");
         return result;

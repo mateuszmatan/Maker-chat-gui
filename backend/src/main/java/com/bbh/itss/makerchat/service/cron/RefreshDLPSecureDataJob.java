@@ -18,11 +18,6 @@ public class RefreshDLPSecureDataJob {
     private final DlpSpringService secureDataService;
     private final TokenizationDictionaryRegistry tokenizationDictionaryRegistry;
 
-    /**
-     * Runs every 60 minutes.
-     * Cron format: second minute hour day month day-of-week
-     * "0 0 * * * *" means: at second 0, minute 0, every hour
-     */
     @Scheduled(cron = "0 0 * * * *")
     public void refreshSensitiveData() {
         log.info("Starting refreshSensitiveData jon at: {}", LocalDateTime.now());

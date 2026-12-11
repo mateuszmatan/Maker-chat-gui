@@ -55,11 +55,9 @@ public class UserController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(e.getMessage());
         } catch (Exception e) {
-            // the full stacktrace was NOT logged before - only the HTTP body carried the message
             log.error("[USER-INFO] unexpected error in /api/user/info", e);
             DbSchemaDiagnostics.logDbFailure("GET /api/user/info", e);
             if (DbSchemaDiagnostics.isTableMissing(e)) {
-                // ORA-00942: check every entity table and log exactly which one is missing
                 dbSchemaDiagnostics.runDiagnostics("ORA-00942 in GET /api/user/info");
             }
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)

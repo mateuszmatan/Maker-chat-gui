@@ -1,8 +1,5 @@
 import static org.gradle.api.JavaVersion.VERSION_17
 
-// -----------------------------------------------------------------------------
-// Root settings & plugins (compatible with Gradle 8.5 & 9.0)
-// -----------------------------------------------------------------------------
 plugins {
     id "java"
     id "groovy"
@@ -43,7 +40,6 @@ subprojects {
 sonar {
   properties {
     property "sonar.host.url", "https://tools.bbh.com/sonar"
-//    property "sonar.token", "sqa_0132a0bbbd28bb7a19cc1c4a7f3a2a7bb133d9d1"
     property "sonar.token", System.getenv("SONAR_AUTH_TOKEN")
     property "sonar.projectKey", "Maker-Chat-GUI"
     property "sonar.projectName", "Maker-Chat-GUI"
@@ -54,15 +50,11 @@ sonar {
   }
 }
 
-// Ensure backend bytecode exists before analysis:
 tasks.named("sonar").configure {
   dependsOn(":backend:classes", ":backend:jacocoTestReport")
   dependsOn(":frontend:testAngular")
 }
 
-// ------------------------------------------------------------------------------------
-// FRONTEND MODULE (:frontend) — Windows + Linux, Angular CLI via npx
-// ------------------------------------------------------------------------------------
 def isWindows = System.getProperty('os.name').toLowerCase().contains('windows')
 def nmpCmd = isWindows ? ['cmd', '/c' , 'npm']: ['npm']
 def npxCmd = isWindows ? ['cmd', '/c' , 'npx']: ['npx']
@@ -79,7 +71,6 @@ project(':frontend') {
         }
     }
 
-    // Dependency CI Installation
     tasks.register('installNpmCIDeps', Exec) {
         group = 'build'
         description = 'npm ci (uses package-lock.json)'
@@ -90,7 +81,6 @@ project(':frontend') {
         outputs.dir("node_modules")
     }
 
-    // Build Angular
     tasks.register('buildAngular', Exec) {
         dependsOn(":frontend:installNpmCIDeps")
         group = 'build'
@@ -105,7 +95,6 @@ project(':frontend') {
         doFirst { logger.lifecycle("Executing: ${commandLine.join(' ')}") }
     }
 
-    // Test Angular
     tasks.register('testAngular', Exec) {
         dependsOn(":frontend:buildAngular")
         group = 'verification'
@@ -124,7 +113,6 @@ project(':frontend') {
         doFirst { logger.lifecycle("Executing: ${commandLine.join(' ')}") }
     }
 
-    // Copy dist to backend
     tasks.register('copyToBackend', Copy) {
         group = 'build'
         description = 'Copy built Angular dist to backend static resources'
@@ -134,9 +122,6 @@ project(':frontend') {
     }
 }
 
-// -----------------------------------------------------------------------------
-// BACKEND MODULE (:backend) — Spring Boot WAR packaging
-// -----------------------------------------------------------------------------
 project(':backend') {
     apply plugin: 'java'
     apply plugin: 'war'

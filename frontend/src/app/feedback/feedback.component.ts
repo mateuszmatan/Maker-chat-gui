@@ -48,7 +48,7 @@ export class FeedbackComponent {
     }
 
     onSubmitNegative(): void {
-        if (this.selectedReasonId == null) return;  // guard — reason required
+        if (this.selectedReasonId == null) return;
         this.submit(false, this.selectedReasonId, this.comment?.trim() || undefined);
     }
     cancel(): void {
@@ -72,7 +72,6 @@ export class FeedbackComponent {
             error: (err) => {
                 this.isSubmitting = false;
                 if (err.status === 409) {
-                    // already submitted for this answer (AC #8)
                     this.alreadySubmitted = true;
                     this.submitted = true;
                     this.showForm = false;

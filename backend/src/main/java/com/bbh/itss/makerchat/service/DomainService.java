@@ -22,7 +22,6 @@ import com.bbh.itss.makerchat.repository.UserDomainRepository;
 @RequiredArgsConstructor
 public class DomainService {
 
-    // TEMPORARY / HARDCODED: these users must see the FX domain only
     private static final Set<String> FX_ONLY_USERS = Set.of(
             "A044364",
             "A064121",
@@ -101,7 +100,6 @@ public class DomainService {
         }
     }
 
-    // Simulated Admin Lite call to get User roles - will be implemented in MSC-234
     private List<String> getAdminLiteRolesByUserLanId(String userLanId) {
         getOurAdminLiteProducts().stream()
                 .peek(product -> log.info("Request to Admin Lite for product: '{}' and lanId: '{}'", product, userLanId));
@@ -110,7 +108,6 @@ public class DomainService {
 
     }
 
-    // Simulated DB fetch - will be implemented in MSC-234
     private List<String> getOurAdminLiteProducts() {
         return List.of("FX", "FundAccounting");
     }

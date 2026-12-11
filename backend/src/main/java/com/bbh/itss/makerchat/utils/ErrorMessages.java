@@ -1,9 +1,5 @@
 package com.bbh.itss.makerchat.utils;
 
-/**
- * Small helpers to turn exceptions / raw payloads into short, single-line text
- * that is safe to log and to show to the user.
- */
 public final class ErrorMessages {
 
     private static final int DEFAULT_MAX_LENGTH = 300;
@@ -11,7 +7,6 @@ public final class ErrorMessages {
     private ErrorMessages() {
     }
 
-    /** Message of the deepest cause (or its class name when it has no message). */
     public static String rootMessage(Throwable t) {
         if (t == null) {
             return "unknown error";
@@ -27,7 +22,6 @@ public final class ErrorMessages {
                 : abbreviate(msg);
     }
 
-    /** Collapses whitespace/newlines and cuts the text to {@link #DEFAULT_MAX_LENGTH} characters. */
     public static String abbreviate(String text) {
         return abbreviate(text, DEFAULT_MAX_LENGTH);
     }

@@ -47,7 +47,6 @@ public class AIDomainFileService {
         return domainRegistryRepository.findByDomainId(fundAccountingDomainId).getActiveConfigVersion();
     }
 
-//    @PostConstruct
     public void preloadAiGuideFile() {
         try {
             log.info("Downloading AI guide file from AUDIT DB");

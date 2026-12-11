@@ -21,10 +21,6 @@ export class ChatBubbleComponent {
     @Input()
     msg: ChatBubble = {type: 'user', timestamp: new Date, text: '', dataTable: undefined}
 
-    /**
-     * Splits the text on **bold** markers. Odd indexes of the split result are the
-     * parts that were wrapped in ** **.
-     */
     get textParts(): { text: string; bold: boolean }[] {
         const text = this.msg.text ?? '';
         return text
