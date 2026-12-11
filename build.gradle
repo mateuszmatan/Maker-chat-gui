@@ -1,0 +1,156 @@
+import static org.gradle.api.JavaVersion.VERSION_17
+
+// -----------------------------------------------------------------------------
+// Root settings & plugins (compatible with Gradle 8.5 & 9.0)
+// -----------------------------------------------------------------------------
+plugins {
+    id "java"
+    id "groovy"
+    id "org.springframework.boot" version "3.5.7"
+    id "io.spring.dependency-management" version "1.1.7"
+    id "jacoco"
+    id "maven-publish"
+    id "org.sonarqube" version "6.3.1.5724"
+}
+
+group = 'com.bbh.itss.makerchat'
+version = findProperty('artifactVersion') ?: '1.0.0-SNAPSHOT'
+sourceCompatibility = VERSION_17
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(17) }
+}
+
+repositories {
+    maven {
+        url = uri("https://tools.bbh.com/nexus/repository/maven-public/")
+        allowInsecureProtocol = false
+    }
+}
+
+subprojects {
+    apply plugin: 'base'
+    apply plugin: 'org.sonarqube'
+}
+
+
+sonar {
+  properties {
+    property "sonar.host.url", "https://tools.bbh.com/sonar"
+//    property "sonar.token", "sqa_0132a0bbbd28bb7a19cc1c4a7f3a2a7bb133d9d1"
+    property "sonar.token", System.getenv("SONAR_AUTH_TOKEN")
+    property "sonar.projectKey", "Maker-Chat-GUI"
+    property "sonar.projectName", "Maker-Chat-GUI"
+
+
+    property "sonar.coverage.jacoco.xmlReportPaths" , "build/reports/jacoco/test/jacocoTestReport.xml"
+
+  }
+}
+
+// Ensure backend bytecode exists before analysis:
+tasks.named("sonar").configure {
+  dependsOn(":backend:classes", ":backend:jacocoTestReport")
+  dependsOn(":frontend:testAngular")
+}
+
+// ------------------------------------------------------------------------------------
+// FRONTEND MODULE (:frontend) — Windows + Linux, Angular CLI via npx
+// ------------------------------------------------------------------------------------
+def isWindows = System.getProperty('os.name').toLowerCase().contains('windows')
+def nmpCmd = isWindows ? ['cmd', '/c' , 'npm']: ['npm']
+def npxCmd = isWindows ? ['cmd', '/c' , 'npx']: ['npx']
+project(':frontend') {
+
+
+    sonar {
+        properties {
+            property "sonar.sources", "src"
+            property "sonar.tests", "src"
+            property "sonar.test.inclusions", "**/*.spec.ts"
+            property "sonar.exclusions", "**/node_modules/**,**/dist/**"
+            property "sonar.javascript.lcov.reportPaths", "${project.projectDir}/coverage/**/lcov.info"
+        }
+    }
+
+    // Dependency CI Installation
+    tasks.register('installNpmCIDeps', Exec) {
+        group = 'build'
+        description = 'npm ci (uses package-lock.json)'
+        workingDir = project.projectDir
+        inputs.files("package.json", "package-lock.json")
+        commandLine = nmpCmd + ['ci', '--no-audit', '--no-fund', '--verbose']
+        outputs.dir("node_modules")
+    }
+
+    // Build Angular
+    tasks.register('buildAngular', Exec) {
+        dependsOn(":frontend:installNpmCIDeps")
+        group = 'build'
+        description = 'Build Angular (production) using npx ng'
+        workingDir = project.projectDir
+        inputs.dir("src")
+        inputs.files("angular.json", "package.json", "package-lock.json")
+        commandLine = npxCmd + ['ng', 'build', '--configuration=production']
+        outputs.dir("dist")
+        doFirst { logger.lifecycle("Executing: npx ng build --configuration=production") }
+    }
+
+    // Test Angular
+    tasks.register('testAngular', Exec) {
+        dependsOn(":frontend:buildAngular")
+        group = 'verification'
+        description = 'Run Angular unit tests headless via npx ng (ChromeHeadless)'
+        workingDir = project.projectDir
+        commandLine = npxCmd + ['ng', 'test', '--watch=false', '--browsers=ChromeHeadless', '--code-coverage']
+        onlyIf {
+            def chromeBin = System.getenv('CHROME_BIN')
+            if (!chromeBin || !(new File(chromeBin)).exists()) {
+                logger.lifecycle("Skipping testAngular: CHROME_BIN not set or not found.")
+                return false
+            }
+            true
+        }
+        doFirst { logger.lifecycle("Executing: npx ng test '--watch=false --browsers=ChromeHeadless --code-coverage") }
+    }
+
+    // Copy dist to backend
+    tasks.register('copyToBackend', Copy) {
+        group = 'build'
+        description = 'Copy built Angular dist to backend static resources'
+        dependsOn 'buildAngular'
+        from "dist"
+        into file("${project(':backend').projectDir}/src/main/resources/static")
+    }
+}
+
+// -----------------------------------------------------------------------------
+// BACKEND MODULE (:backend) — Spring Boot WAR packaging
+// -----------------------------------------------------------------------------
+project(':backend') {
+    apply plugin: 'java'
+    apply plugin: 'war'
+    apply plugin: 'org.springframework.boot'
+    apply plugin: 'io.spring.dependency-management'
+    apply plugin: 'maven-publish'
+
+    sonar {
+        properties {
+        property "sonar.java.binaries", "build/classes/java/main"
+        property "sonar.groovy.binaries", "build/classes/groovy/test"
+        }
+    }
+
+    bootWar {
+        archiveFileName = 'makerchat.war'
+    }
+
+    tasks.named('bootWar') {
+        dependsOn ':frontend:copyToBackend'
+    }
+
+    tasks.named('publish') {
+        dependsOn ':backend:bootWar'
+    }
+
+}

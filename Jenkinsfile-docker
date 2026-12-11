@@ -1,0 +1,40 @@
+properties([
+        parameters([
+                string(name: 'deployVersion', defaultValue: '1.0.0-SNAPSHOT', description: 'MakerChat GUI- Docker image version which be sealed to Nexus')
+           ])
+])
+
+def helper
+deployApplication="maker-chat-gui"
+
+openshift.withCluster() {
+    node('jenkins-agent-mvn-node-skopeo') {
+
+        stage('Git checkout') {
+            //Git checkout
+            checkout scm
+        }
+
+        helper = load('helper.groovy')
+        load('params.groovy')
+
+        stage('Get Artifact') {
+            def appUrl = helper.getAppUrl(deployVersion)
+            echo "Downloading ${appUrl} as ${artifactId}.war"
+            sh "curl -f -L -o ${artifactId}.war \"${appUrl}\""
+        }
+
+        stage('Docker build') {
+            openshift.withProject() {
+                // Run build
+                (internalDockerUrl) = helper.buildImage(deployApplication, deployVersion)
+            }
+        }
+
+        stage('Push to Nexus') {
+            echo "New image: $qcDockerRepoPush:deployVersion"
+            helper.copyImageFromImageStream("$internalDockerUrl","$qcDockerRepoPush:$deployVersion")
+            helper.copyImageFromImageStream("$internalDockerUrl","$qcDockerRepoPush:rd")
+        }
+    }
+}

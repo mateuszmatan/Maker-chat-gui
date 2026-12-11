@@ -1,0 +1,12 @@
+pluginManagement {
+    repositories {
+        maven { url = 'https://tools.bbh.com/nexus/content/groups/public' }
+        maven { url = uri("https://tools.bbh.com/nexus/repository/gradle-plugins/") }
+        maven { url = uri("https://tools.bbh.com/nexus/repository/maven-public/") }
+        gradlePluginPortal()
+    }
+}
+
+rootProject.name = 'makerchat-war'
+include 'backend', 'frontend'
+

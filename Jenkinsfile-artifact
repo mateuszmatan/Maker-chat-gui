@@ -1,0 +1,245 @@
+
+pipeline {
+
+  agent {
+     label 'jenkins-agent-mvn-node-skopeo'
+  }
+
+  parameters {
+      choice(name: 'buildType', choices: ['SNAPSHOT', 'RELEASE'], description: 'Select build type')
+      string(name: 'buildBranch', defaultValue: 'master', description: 'MakerChat Service branch name for build')
+      string(name: 'buildVersion', defaultValue: '1.0.0', description: 'MakerChat Service - WAR file version number in Nexus')
+  }
+
+  environment {
+    // npm defaults
+    npm_config_registry   = 'http://tools.bbh.com/nexus/repository/npm-group'
+    npm_config_strict_ssl = 'false'
+    npm_config_cafile     = '/etc/ssl/certs/corp-ca.pem'
+    CI                    = 'true'
+
+    // Node 20 pinned
+    NODEJS_VERSION = '20.19.5'
+    NODE_FILE_NAME = "node-linux-x64-${NODEJS_VERSION}.tgz"
+    NODE_DIR       = ".node20"
+    NODE_BIN       = "${WORKSPACE}/${NODE_DIR}/bin"
+    NODE_DIST_URL  = "https://tools.bbh.com/nexus/repository/npm-group/node-linux-x64/-/${NODE_FILE_NAME}"
+
+    // NPM 10 (dobierz wersję, u nas zgodnie z logami 10.8.2)
+    NPM_VERSION   = '10.2.3'
+    NPM_FILE_NAME = "npm-${NPM_VERSION}.tgz"
+    NPM_DIST_URL  = "https://tools.bbh.com/nexus/repository/EXT_NPMJS/npm/-/${NPM_FILE_NAME}"
+
+    // safe PATH base (no global node)
+    PATH_BASE      = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/sbin"
+
+    NEXUS_SNAPSHOT_URL = 'https://tools.bbh.com/nexus/content/repositories/snapshots/'
+    NEXUS_RELEASE_URL  = 'https://tools.bbh.com/nexus/content/repositories/releases/'
+
+  }
+
+  stages {
+     stage('Check Java Version') {
+         steps {
+              sh 'java -version'
+         }
+     }
+
+    stage('Checkout') {
+      steps {
+        git branch: "${params.buildBranch}",
+            credentialsId: 'sy-endt-cicd-ocsbitbucket',
+            url: 'http://rdtools.testbbh.com:7990/scm/imak/maker-chat-gui.git'
+        sh 'chmod 755 gradlew'
+        sh '''
+          set -euo pipefail
+          printf 'registry=%s\n' "${npm_config_registry}"  >  .npmrc
+          printf 'cafile=%s\n'   "${npm_config_cafile}"    >> .npmrc
+          printf 'strict-ssl=%s\n' "${npm_config_strict_ssl}" >> .npmrc
+          cat .npmrc
+        '''
+      }
+    }
+
+    stage('Install Node 20 (isolated)') {
+      steps {
+        sh '''
+          set -euo pipefail
+          echo "---- INSTALL NODE ${NODEJS_VERSION} into ${WORKSPACE}/${NODE_DIR} ----"
+          rm -rf "${WORKSPACE:?}/${NODE_DIR}"
+          mkdir -p "${WORKSPACE}/${NODE_DIR}"
+
+          curl -fsk "${NODE_DIST_URL}" --output "/tmp/${NODE_FILE_NAME}"
+          tar -xvzf "/tmp/${NODE_FILE_NAME}" -C "${WORKSPACE}/${NODE_DIR}" --strip-components=1
+
+          mkdir -p "${WORKSPACE}/bin"
+          # node wrapper
+          cat > "${WORKSPACE}/bin/node" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+exec "$(dirname "$0")/../.node20/bin/node" "$@"
+EOF
+          chmod +x "${WORKSPACE}/bin/node"
+
+          echo "Node version:"
+          "${WORKSPACE}/bin/node" -v || true
+        '''
+      }
+    }
+
+    stage('Install NPM 10 into local Node') {
+      steps {
+        sh '''
+          set -euo pipefail
+          echo "---- INSTALL NPM ${NPM_VERSION} into ${WORKSPACE}/${NODE_DIR} ----"
+          # Pobierz tarball npm
+          curl -fsk "${NPM_DIST_URL}" --output "/tmp/${NPM_FILE_NAME}"
+          # npm tarball rozpakowuje się do katalogu 'package'
+          mkdir -p "${WORKSPACE}/${NODE_DIR}/lib/node_modules"
+          tar -xvzf "/tmp/${NPM_FILE_NAME}" -C "${WORKSPACE}/${NODE_DIR}/lib/node_modules"
+
+          # Przenieś 'package' -> 'npm' (standardowa struktura)
+          if [ -d "${WORKSPACE}/${NODE_DIR}/lib/node_modules/package" ]; then
+            mv "${WORKSPACE}/${NODE_DIR}/lib/node_modules/package" "${WORKSPACE}/${NODE_DIR}/lib/node_modules/npm"
+          fi
+
+          # Utwórz wrappery npm/npx bazujące na npm-cli.js
+          mkdir -p "${WORKSPACE}/bin"
+          cat > "${WORKSPACE}/bin/npm" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+NODE_DIR="$(dirname "$0")/../.node20"
+exec "${NODE_DIR}/bin/node" "${NODE_DIR}/lib/node_modules/npm/bin/npm-cli.js" "$@"
+EOF
+          cat > "${WORKSPACE}/bin/npx" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+NODE_DIR="$(dirname "$0")/../.node20"
+# npx == npm exec
+exec "${NODE_DIR}/bin/node" "${NODE_DIR}/lib/node_modules/npm/bin/npm-cli.js" exec "$@"
+EOF
+          chmod +x "${WORKSPACE}/bin/npm" "${WORKSPACE}/bin/npx"
+
+          echo "npm version:"
+          PATH="${WORKSPACE}/bin:${PATH}" npm -v || true
+          echo "npx version (npm exec):"
+          PATH="${WORKSPACE}/bin:${PATH}" npx -v || true
+          echo "---- NPM INSTALL DONE ----"
+        '''
+      }
+    }
+
+    stage('installNpmCIDeps') {
+      steps {
+        withEnv([
+          "PATH=${WORKSPACE}/bin:${PATH_BASE}",
+          "HOME=${WORKSPACE}",
+          "NPM_CONFIG_USERCONFIG=${WORKSPACE}/.npmrc",
+          "NPM_CONFIG_CACHE=${WORKSPACE}/.npm-cache"
+        ]) {
+          sh '''
+            set -euo pipefail
+            which node && node -v
+            which npm  && npm  -v
+            ./gradlew --no-daemon :frontend:installNpmCIDeps
+          '''
+        }
+      }
+    }
+
+    stage('Backend Tests') {
+      steps {
+      sh './gradlew --no-daemon :backend:clean :backend:test'
+      }
+    }
+
+    stage('Build frontend (buildAngular)') {
+      steps {
+        withEnv([
+          "PATH=${WORKSPACE}/bin:${PATH_BASE}",
+          "HOME=${WORKSPACE}",
+          "NPM_CONFIG_USERCONFIG=${WORKSPACE}/.npmrc",
+          "NPM_CONFIG_CACHE=${WORKSPACE}/.npm-cache"
+        ]) {
+          sh '''
+            set -euo pipefail
+            which node && node -v
+            which npm  && npm  -v
+            which npx  && npx  -v || true
+
+            ./gradlew --no-daemon :frontend:buildAngular
+          '''
+        }
+      }
+    }
+
+    stage('testAngular') {
+      steps {
+        withEnv([
+          "PATH=${WORKSPACE}/bin:${PATH_BASE}",
+          "HOME=${WORKSPACE}",
+          "NPM_CONFIG_USERCONFIG=${WORKSPACE}/.npmrc",
+          "NPM_CONFIG_CACHE=${WORKSPACE}/.npm-cache"
+        ]) {
+          sh '''
+            set -euo pipefail
+            ./gradlew --no-daemon :frontend:testAngular
+          '''
+        }
+      }
+    }
+
+    stage('copyToBackend') {
+      steps {
+        withEnv([
+          "PATH=${WORKSPACE}/bin:${PATH_BASE}",
+          "HOME=${WORKSPACE}",
+          "NPM_CONFIG_USERCONFIG=${WORKSPACE}/.npmrc",
+          "NPM_CONFIG_CACHE=${WORKSPACE}/.npm-cache"
+        ]) {
+          sh '''
+            set -euo pipefail
+            ./gradlew --no-daemon :frontend:copyToBackend
+          '''
+        }
+      }
+    }
+
+    stage('Backend Build WAR') {
+      steps {
+      sh './gradlew --no-daemon :backend:bootWar'
+      }
+    }
+
+    stage('SonarQube Analysis') {  
+      steps {
+        echo "sonar here"
+        // sh './gradlew sonar'
+      }
+    }
+
+    stage('Publish to Nexus') {
+        steps {
+            script {
+                    def isSnapshot = (params.buildType == 'SNAPSHOT')
+                    def repoUrl     = isSnapshot ? env.NEXUS_SNAPSHOT_URL : env.NEXUS_RELEASE_URL
+                    def versionName = isSnapshot ? "${params.buildVersion}-SNAPSHOT" : "${params.buildVersion}-RELEASE"
+
+                    echo "Publishing version '${versionName}' to ${repoUrl}"
+                    sh "./gradlew publish -PartifactVersion=${versionName} -PnexusUrl=${repoUrl}"
+            }
+        }
+    }
+  }
+
+  post {
+    failure {
+      echo "Build failed with status: ${currentBuild.currentResult}"
+    }
+    always {
+      cleanWs()
+      echo "Pipeline result: ${currentBuild.currentResult}"
+      echo "Produced Artifact : ${params.buildVersion}-${buildType}"
+    }
+  }
+}

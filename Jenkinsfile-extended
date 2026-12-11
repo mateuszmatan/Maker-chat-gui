@@ -1,0 +1,3 @@
+@Library('BBH-DevSecOps') _
+
+devSecOpsExtendedPipeline(projectNames: 'AIden-gui', agentNames: ['jenkins-agent-mvn-node-skopeo'],securityPipeline: 'AIden-GUI-security-pipeline')

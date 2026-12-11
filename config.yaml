@@ -1,0 +1,127 @@
+projects:
+
+  AIden-gui:
+    appId:       "a731a537-3446-446a-9720-e172139adb1c"
+    includedDirs: 'src'
+    excludedDirs: 'backend/src/test, frontend/src/assets, *.spec.ts'
+    buildTool:   gradle
+    buildToolAutoSetup: true
+    deployTarget: openshift
+    appName: "maker-chat-gui"
+    artifactName: "maker-chat-gui.war"
+    baseArtifactName: "makerchat.war"
+    coverage:
+      minLine: 60
+      reportPath: "backend/build/reports/jacoco/test/jacocoTestReport.xml"
+      
+    scm:
+      bitbucket:
+        url: "http://rdtools.testbbh.com:7990/scm/imak/maker-chat-gui.git"
+        credentialsId: "sy-endt-cicd-ocsbitbucket"
+
+    jenkins:
+      pipeline:
+        extendedPipeline: 'AIden-GUI-extended-pipeline'
+
+    asoc:
+      doCompile: false
+      url:       "https://bbh.cloud.appscan.com"
+      keyId:     "bbh_cdcf835f-f2b9-3d2a-7391-36a01fbdd811"
+      token:     "sy-endt-cicd-sast-key-secret"
+
+    influx:
+      enabled:  true
+      project:  "AIden-gui"
+      env:      "test"
+      url:      "http://qcwsecopsmon1.testbbh.com:8086/api/v2/write?org=DevSecOps&bucket=DORA-metrics&precision=s"
+      credentialsId:    "sy-endt-cicd-influx-token"
+
+    tools:
+      sonar:
+        gradle:
+          tasks: [ 'sonar' ]
+        projectName: "Maker-Chat-GUI"
+        projectKey:  "Maker-Chat-GUI"
+        authToken: "sy-endt-cicd-sonarqube-token"
+        serverUrl:   "https://tools.bbh.com/sonar"
+        badgeToken:  "sqb_cb4028b4c9bd52da2265e9f5c3611a57f54ed1ec"
+        installationName: "sonarqube"
+
+      nexusIq:
+        application:        "AIden_GUI"
+        serverUrl:          "https://tools.bbh.com/IQ"
+        credentialsId:      "sy-endt-cicd-ocsnexusiq"
+        scanPatterns:       ["backend/build/libs/*.war", "**/package-lock.json"]
+
+    dast:
+      enabled:       true
+      targetUrl:     "https://maker-chat-sy-endt-makerchatint-r.apps.ocp4q.bbh.com/"
+      presenceId:    "84071eb5-6732-f011-a5ef-000d3ae5e468"
+
+    build:
+      buildPath: 'backend/build/libs/*.war'
+      gradle:
+        tasks: [':frontend:installNpmCIDeps', ':frontend:buildAngular', ':frontend:copyToBackend']
+        flags: ['--refresh-dependencies']
+
+    tests:
+      unitTests:
+        gradle:
+          tasks: ['clean', ':frontend:testAngular', 'test', ':backend:bootWar']
+      smoke:
+        required: true
+        jobs:
+          - name: "maker-chat-gui - smoke"
+            type: remote
+            job: "https://qclbjenkins.testbbh.com:8443/view/IT%20Shared%20Services%20Test%20Automation/job/SWAT/job/MakerChat-Automation-Tests"
+            remoteJenkins: "https://qclbjenkins.testbbh.com:8443/"
+            token: "AIden"
+            timeoutMin: 15
+            abortTriggeredJob: true
+            overrideTrustAllCertificates: true
+            pollInterval: 180
+            preventRemoteBuildQueue: true
+            trustAllCertificates: true
+            useCrumbCache: true
+            useJobInfoCase: true
+            auth:
+              $class: 'CredentialsAuth'
+              credentials: 'sy-endt-cicd-remote-jenkins'
+
+      regression:
+        required: false
+        jobs:
+      performance:
+        required: false
+        jobs:
+
+    deploy:
+      openshift:
+        rd:
+          dockerFilePath: "Dockerfile"
+          buildConfigPath: "bc.yaml"
+          buildContext: "buildContext"
+          projectBuildR: "sy-endt-cicd"
+          qcDockerRepoPush: 'qclnexusrp.testbbh.com:6054/maker-chat-gui'
+          openshiftCertDir: '/var/run/secrets/kubernetes.io/serviceaccount/'
+          deploymentPath: "."
+          deployConfigPath: "deploy.yaml"
+          projectDeploymentR: 'sy-endt-makerchatint-r'
+          qcDockerRepoPull: 'qclnexusrp.testbbh.com:4440/maker-chat-gui'
+          routeHostnameR: "maker-chat-sy-endt-makerchatint-r.apps.ocp4q.bbh.com"
+          configPathR: ""
+          skipConfigDeploy: true
+          deploymentRepo:
+            url: 'http://rdtools.testbbh.com:7990/scm/imak/maker-chat-gui.git'
+            branch: 'master'
+            credentials: 'sy-endt-cicd-ocsbitbucket'
+          nexus:
+            authfile: '/etc/secrets/nexus-push-secret/.dockerconfigjson'
+
+#        ------------NOT SET-------------------
+        qc:
+          host:         ""
+          user:         ""
+          deployDir:    ""
+          deployScript: ""
+          versionFile:  ""
