@@ -26,6 +26,7 @@ ext {
     mapstructVersion = "1.6.3"
     dlpVersion = "1.10.0"
     springdocVer = "2.8.17"
+    jetbrainsAnnotationsVer = "26.0.2"
 }
 
 ext['spring-security.version'] = '6.5.9'
@@ -41,12 +42,24 @@ version = findProperty('artifactVersion') ?: '1.0.0-SNAPSHOT'
 sourceCompatibility = VERSION_17
 
 
+// -PoutsideBbh: public repositories and the stand-ins from src/outsideBbh instead of the BBH-only libraries
+def outsideBbh = rootProject.ext.outsideBbh
+
 repositories {
-    maven {
-        url = uri("https://tools.bbh.com/nexus/repository/maven-public/")
-        url = uri("https://tools.bbh.com/nexus/content/groups/public")
-        allowInsecureProtocol = false
+    if (outsideBbh) {
+        mavenCentral()
+    } else {
+        maven {
+            url = uri("https://tools.bbh.com/nexus/repository/maven-public/")
+            url = uri("https://tools.bbh.com/nexus/content/groups/public")
+            allowInsecureProtocol = false
+        }
     }
+}
+
+if (outsideBbh) {
+    sourceSets.main.java.srcDir 'src/outsideBbh/java'
+    sourceSets.main.resources.srcDir 'src/outsideBbh/resources'
 }
 
 
@@ -92,17 +105,27 @@ dependencies {
     implementation "org.projectlombok:lombok:${lombokVer}"
     annotationProcessor "org.projectlombok:lombok:${lombokVer}"
 
-    implementation ("com.bbh.ta.platform:app-swarm:${appSwarmVer}") {
-        exclude group: "org.bouncycastle", module: "bcpkix-jdk18on"
-        exclude group: "org.bouncycastle", module: "bcprov-jdk18on"
-        exclude group: "org.apache.commons", module: "commons-lang3"
+    if (outsideBbh) {
+        // the BBH libraries bring these along; H2 replaces the Oracle audit database of the "outside" profile
+        implementation "org.jetbrains:annotations:${jetbrainsAnnotationsVer}"
+        runtimeOnly "com.h2database:h2:${h2Ver}"
+    } else {
+        implementation ("com.bbh.ta.platform:app-swarm:${appSwarmVer}") {
+            exclude group: "org.bouncycastle", module: "bcpkix-jdk18on"
+            exclude group: "org.bouncycastle", module: "bcprov-jdk18on"
+            exclude group: "org.apache.commons", module: "commons-lang3"
+        }
+        implementation("com.bbh:bbh-oauth-client:${bbhOauthVer}")
+        implementation 'com.bbh.bbhlaunch:bbh-launch-web-app:3.4.0'
+        implementation "com.bbh.ta.platform:auth2-wrapper:${auth2WrapperVer}"
+        // Splunk
+        implementation "com.bbh.ta.platform:splunk-monitoring:${taPlatformVersion}"
+        // DLP
+        implementation "com.bbh.itss.makerchat:makerchat-dlp:${dlpVersion}"
     }
-    implementation("com.bbh:bbh-oauth-client:${bbhOauthVer}")
-    implementation 'com.bbh.bbhlaunch:bbh-launch-web-app:3.4.0'
     implementation 'org.springframework.security:spring-security-oauth2-client'
     implementation "org.springframework.boot:spring-boot-starter-web:${springBootVer}"
     implementation "com.oracle.database.jdbc:ojdbc8:${ojdbcVer}"
-    implementation "com.bbh.ta.platform:auth2-wrapper:${auth2WrapperVer}"
     implementation("org.springframework.boot:spring-boot-starter-security")
 
     implementation "com.azure:azure-json:${azureJsonVer}"
@@ -121,11 +144,6 @@ dependencies {
     testImplementation "org.spockframework:spock-spring:${spockVer}"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher"
 
-    // Splunk
-    implementation "com.bbh.ta.platform:splunk-monitoring:${taPlatformVersion}"
-
-    // DLP
-    implementation "com.bbh.itss.makerchat:makerchat-dlp:${dlpVersion}"
     implementation 'org.yaml:snakeyaml:2.2'
     implementation 'com.fasterxml.jackson.core:jackson-databind:2.17.2'
     implementation 'com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.17.2'

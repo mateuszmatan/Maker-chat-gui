@@ -1,9 +1,31 @@
 pluginManagement {
+    // -PoutsideBbh (or outsideBbh=true in ~/.gradle/gradle.properties) builds without access to the BBH network:
+    // public repositories and local stand-ins for the BBH-only libraries. See docs/SETUP.md.
+    def outsideBbh = providers.gradleProperty('outsideBbh').map { it != 'false' }.getOrElse(false)
+    if (outsideBbh) {
+        // gradle.properties points at the BBH proxy: outside use HTTP(S)_PROXY when it is set, otherwise connect directly
+        ['http', 'https'].each { scheme ->
+            def proxy = System.getenv("${scheme.toUpperCase()}_PROXY") ?: System.getenv("${scheme}_proxy")
+            def uri = proxy ? URI.create(proxy) : null
+            if (uri?.host) {
+                System.setProperty("${scheme}.proxyHost", uri.host)
+                System.setProperty("${scheme}.proxyPort", "${uri.port > 0 ? uri.port : 80}")
+            } else {
+                System.clearProperty("${scheme}.proxyHost")
+                System.clearProperty("${scheme}.proxyPort")
+            }
+        }
+    }
     repositories {
-        maven { url = 'https://tools.bbh.com/nexus/content/groups/public' }
-        maven { url = uri("https://tools.bbh.com/nexus/repository/gradle-plugins/") }
-        maven { url = uri("https://tools.bbh.com/nexus/repository/maven-public/") }
+        if (!outsideBbh) {
+            maven { url = 'https://tools.bbh.com/nexus/content/groups/public' }
+            maven { url = uri("https://tools.bbh.com/nexus/repository/gradle-plugins/") }
+            maven { url = uri("https://tools.bbh.com/nexus/repository/maven-public/") }
+        }
         gradlePluginPortal()
+        if (outsideBbh) {
+            mavenCentral()
+        }
     }
 }
 

@@ -21,10 +21,17 @@ java {
     toolchain { languageVersion = JavaLanguageVersion.of(17) }
 }
 
+// -PoutsideBbh builds without access to the BBH network (see settings.gradle and docs/SETUP.md)
+ext.outsideBbh = providers.gradleProperty('outsideBbh').map { it != 'false' }.getOrElse(false)
+
 repositories {
-    maven {
-        url = uri("https://tools.bbh.com/nexus/repository/maven-public/")
-        allowInsecureProtocol = false
+    if (outsideBbh) {
+        mavenCentral()
+    } else {
+        maven {
+            url = uri("https://tools.bbh.com/nexus/repository/maven-public/")
+            allowInsecureProtocol = false
+        }
     }
 }
 
@@ -79,7 +86,12 @@ project(':frontend') {
         description = 'npm ci (uses package-lock.json)'
         workingDir = project.projectDir
         inputs.files("package.json", "package-lock.json")
-        commandLine = nmpCmd + ['ci', '--no-audit', '--no-fund', '--verbose']
+        // Inside BBH: npm ci against the lock file (npm install while there is none).
+        // Outside BBH: the lock file points at the BBH registry, so resolve again from the public one;
+        // the @v6 packages are optional there and are replaced by frontend/local-v6.
+        def npmArgs = rootProject.ext.outsideBbh ? ['install', '--no-package-lock']
+                : [file('package-lock.json').exists() ? 'ci' : 'install']
+        commandLine = nmpCmd + npmArgs + ['--no-audit', '--no-fund', '--verbose']
         outputs.dir("node_modules")
     }
 
@@ -91,9 +103,10 @@ project(':frontend') {
         workingDir = project.projectDir
         inputs.dir("src")
         inputs.files("angular.json", "package.json", "package-lock.json")
-        commandLine = npxCmd + ['ng', 'build', '--configuration=production']
+        def ngConfiguration = rootProject.ext.outsideBbh ? 'production,local' : 'production'
+        commandLine = npxCmd + ['ng', 'build', "--configuration=${ngConfiguration}"]
         outputs.dir("dist")
-        doFirst { logger.lifecycle("Executing: npx ng build --configuration=production") }
+        doFirst { logger.lifecycle("Executing: npx ng build --configuration=${ngConfiguration}") }
     }
 
     // Test Angular
@@ -102,7 +115,8 @@ project(':frontend') {
         group = 'verification'
         description = 'Run Angular unit tests headless via npx ng (ChromeHeadless)'
         workingDir = project.projectDir
-        commandLine = npxCmd + ['ng', 'test', '--watch=false', '--browsers=ChromeHeadless', '--code-coverage']
+        commandLine = npxCmd + ['ng', 'test', '--watch=false', '--browsers=ChromeHeadless', '--code-coverage'] +
+                (rootProject.ext.outsideBbh ? ['--configuration=local'] : [])
         onlyIf {
             def chromeBin = System.getenv('CHROME_BIN')
             if (!chromeBin || !(new File(chromeBin)).exists()) {
