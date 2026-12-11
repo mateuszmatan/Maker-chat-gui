@@ -88,6 +88,15 @@ public class ChatAuditService {
         log.info("Saved chat dataTable for eventId: {}", eventId);
     }
 
+    public void recordChatAuditStages(Event source) {
+        eventRepository.findByEventId(source.getEventId()).ifPresent(event -> eventRepository.save(event
+                .setActiveConfigVersion(source.getActiveConfigVersion())
+                .setUserDomainMapId(source.getUserDomainMapId())
+                .setRequestToLLMTimestamp(source.getRequestToLLMTimestamp())
+                .setSqlExecutionTimestamp(source.getSqlExecutionTimestamp())
+                .setSqlResponseTimestamp(source.getSqlResponseTimestamp())));
+    }
+
     public void recordChatAuditFinalSparql(Long eventId, String sparql) {
         log.info("Starting chat audit final sparql for eventId: {}", eventId);
         eventRepository.findByEventId(eventId).ifPresent(

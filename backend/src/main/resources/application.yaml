@@ -61,3 +61,25 @@ ontology:
 war:
   data-table:
     messages-max-count: 50
+
+# Data services, one per database. Each takes the generated SQL on POST {url} and returns the KdbResponse JSON.
+# A domain listed under a backend is answered by that service; add a service here when a new database arrives.
+api:
+  backends:
+    kdb:
+      label: KDB
+      url: ${api.kdb-service.baseUrl:http://localhost:8082}${api.kdb-service.endpoint.querySql:/api/kdb/query}
+      domains: [2]
+    oracle:
+      label: Oracle
+      url: ${api.oracle-service.baseUrl:http://maker-chat-service-oracle:80}${api.oracle-service.endpoint.querySql:/api/oracle/query}
+      domains: []
+
+# Permission names (Auth2 product permission or DIM_USER_PROFILE.PERMISSION_LIST) that open the admin panel / GPM view
+access:
+  admin-permission: admin
+  gpm-permission: gpm
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

@@ -11,6 +11,7 @@ import com.bbh.itss.makerchat.service.exception.ServiceUnavailableException;
 import com.bbh.ta.platform.monitoring.splunk.SplunkEntry;
 import com.bbh.ta.platform.monitoring.splunk.SplunkLogger;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -42,12 +43,18 @@ public class KDBSqlService {
 
 
     public KdbResponse querySql(String sql) {
+        return querySql(baseUrl + querySqlUri, sql, null);
+    }
+
+    /** Sends the SQL to any data service that follows the kdb contract (kdb, oracle, ...). */
+    public KdbResponse querySql(String url, String sql, String requestId) {
         splunkLogger.it(SplunkEntry.take(new LogData()
                 .setMessage(String.format("Received SQL: %s", sql))));
 
         return webClient.post()
-                .uri(baseUrl + querySqlUri)
+                .uri(url)
                 .contentType(APPLICATION_JSON)
+                .headers(headers -> Optional.ofNullable(requestId).ifPresent(id -> headers.set("X-Request-Id", id)))
                 .bodyValue(sql)
                 .retrieve()
                 .onStatus(

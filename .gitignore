@@ -1,0 +1,19 @@
+# build output
+build/
+.gradle/
+backend/src/main/resources/static/
+frontend/dist/
+frontend/coverage/
+frontend/.angular/
+
+# dependencies
+node_modules/
+
+# IDE and OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# local environment overrides
+.env

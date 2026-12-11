@@ -20,6 +20,8 @@ import org.jetbrains.annotations.NotNull;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
+import com.bbh.itss.makerchat.config.BackendProperties;
+import com.bbh.itss.makerchat.config.BackendProperties.Backend;
 import com.bbh.itss.makerchat.dto.ChatRequest;
 import com.bbh.itss.makerchat.dto.ChatResponse;
 import com.bbh.itss.makerchat.dto.DataTableDetails;
@@ -58,6 +60,7 @@ public class ChatRequestService {
 
     private final DomainRegistryRepository domainRegistryRepository;
     private final AIService aiService;
+    private final BackendProperties backends;
 
     private final SplunkLogger splunkLogger;
 
@@ -71,9 +74,14 @@ public class ChatRequestService {
         Long domainId = request.domainId();
 
         try {
-            // HARDCODED for UAT purpose
-            if (domainId == 2L) {
-                return handleKdbRequest(question, event, domainId);
+            // one data service per database (kdb, oracle, ...): the domain decides which one answers
+            Optional<Backend> backend = backends.forDomain(domainId);
+            if (backend.isPresent()) {
+                try {
+                    return handleKdbRequest(question, event, domainId, backend.get());
+                } finally {
+                    auditStages(event);
+                }
             } else if (domainId == 3L) {
                 // --------------------------- Fund Accounting - IDF ---------------------------
                 if (promptMock.getPromptsPerCurrentEnv().containsKey(question)) {
@@ -127,9 +135,9 @@ public class ChatRequestService {
     }
 
     @NotNull
-    private ChatResponse handleKdbRequest(String question, Event event, Long domainId) {
-        // --------------------------- FX - KDB ---------------------------
-        log.info("Started processing chat request for FX prompt: {}", question);
+    private ChatResponse handleKdbRequest(String question, Event event, Long domainId, Backend backend) {
+        // --------------------------- SQL data service (KDB, Oracle, ...) ---------------------------
+        log.info("Started processing chat request for {} prompt: {}", backend.getLabel(), question);
 
         event.setActiveConfigVersion(domainRegistryRepository.findByDomainId(domainId).getActiveConfigVersion());
         String currentLanId = userService.findOrCreateUserProfile().getUserLanId();
@@ -142,7 +150,7 @@ public class ChatRequestService {
         // ---- Step 1: SQL generation (AI service) ----
         String response;
         try {
-            response = aiService.translatePromptToQuery(question);
+            response = aiService.translatePromptToQuery(question, domainId);
         } catch (AiLabException e) {
             log.error("SQL generation failed for Event ID: {} [{}]: {}", eventId, e.getReason(), e.getMessage());
             splunkLogger.it(SplunkEntry.take(new LogData().setMessage(
@@ -193,7 +201,7 @@ public class ChatRequestService {
         KdbResponse kdbResponse;
         try {
             event.setSqlExecutionTimestamp(now());
-            kdbResponse = kdbSqlService.querySql(response);
+            kdbResponse = kdbSqlService.querySql(backend.getUrl(), response, event.getRequestId());
             event.setSqlResponseTimestamp(now());
             if (kdbResponse != null) {
                 event.setSqlExecuted(kdbResponse.getExecutedSql());
@@ -255,6 +263,15 @@ public class ChatRequestService {
             chatAuditService.recordChatAuditResult(eventId, result);
         } catch (Exception e) {
             log.error("Failed to audit result for Event ID: {}", eventId, e);
+        }
+    }
+
+    /** Stage timestamps are set on the in-memory event; without this the GPM view has no time spent per stage. */
+    private void auditStages(Event event) {
+        try {
+            chatAuditService.recordChatAuditStages(event);
+        } catch (Exception e) {
+            log.error("Failed to audit stage timings for Event ID: {}", event.getEventId(), e);
         }
     }
 

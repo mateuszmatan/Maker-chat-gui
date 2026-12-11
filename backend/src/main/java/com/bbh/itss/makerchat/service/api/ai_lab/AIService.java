@@ -3,6 +3,7 @@ package com.bbh.itss.makerchat.service.api.ai_lab;
 import com.bbh.itss.makerchat.dto.ai.AIParams;
 import com.bbh.itss.makerchat.dto.ai.AIRequest;
 import com.bbh.itss.makerchat.monitoring.splunk.LogData;
+import com.bbh.itss.makerchat.service.admin.PromptAdminService;
 import com.bbh.itss.makerchat.service.exception.AiLabException;
 import com.bbh.ta.platform.monitoring.splunk.SplunkEntry;
 import com.bbh.ta.platform.monitoring.splunk.SplunkLogger;
@@ -19,6 +20,7 @@ public class AIService {
     private final AIDomainFileService aiDomainFileService;
     private final AIApiService aiApiService;
     private final SplunkLogger splunkLogger;
+    private final PromptAdminService promptAdminService;
 
     private static final String WORKFLOW_SQL = "sql";
     private static final String SPACE_CODE_BAT = "S_BAT";
@@ -34,6 +36,11 @@ public class AIService {
      *                        the caller shows the reason to the user instead of a generic error.
      */
     public String translatePromptToQuery(String prompt) {
+        return translatePromptToQuery(prompt, null);
+    }
+
+    /** Same as above, with the system prompt taken from the active prompt version of the domain. */
+    public String translatePromptToQuery(String prompt, Long domainId) {
         if (!StringUtils.hasText(prompt)) {
             log.warn("Received empty or null prompt");
             return "";
@@ -46,7 +53,7 @@ public class AIService {
         // Placeholder for DB-based AI instructions
         // aiDomainFileService.getAiGuideFilename();
 
-        AIRequest request = buildAIRequest(prompt);
+        AIRequest request = buildAIRequest(prompt, domainId);
 
         try {
             log.info("Calling AI API for prompt '{}' and space '{}'", prompt, SPACE_CODE_BAT);
@@ -67,8 +74,10 @@ public class AIService {
         splunkLogger.it(SplunkEntry.take(new LogData().setMessage(errorMsg)));
     }
 
-    private AIRequest buildAIRequest(String prompt) {
+    private AIRequest buildAIRequest(String prompt, Long domainId) {
+        // the admin panel decides which prompt version is active; the constant is only the fallback
+        String systemPrompt = promptAdminService.activePrompt(domainId).orElse(SYSTEM_PROMPT_SQL);
         return new AIRequest(AIService.WORKFLOW_SQL, AIService.SPACE_CODE_BAT,
-                new AIParams(prompt + JSON_OUTPUT_FORMAT_PROMPT, AIService.SYSTEM_PROMPT_SQL));
+                new AIParams(prompt + JSON_OUTPUT_FORMAT_PROMPT, systemPrompt));
     }
 }
