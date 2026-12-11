@@ -10,7 +10,7 @@
 
 .bucket-table__volume {
     width: 40%;
-    min-width: 160px;
+    min-width: 96px;
     white-space: nowrap;
 }
 

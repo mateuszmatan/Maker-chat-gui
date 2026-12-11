@@ -69,7 +69,7 @@
                             <td class="app-table__nowrap">{{ event.requestTimestamp | bbhDate: true }}</td>
                             <td class="app-table__nowrap gpm__lan-id">{{ event.lanId ?? '–' }}</td>
                             <td class="gpm__prompt">{{ event.promptStart }}</td>
-                            <td class="app-table__nowrap">{{ domainName(event.domainId) }}</td>
+                            <td>{{ domainName(event.domainId) }}</td>
                             <td>
                                 @if (event.failed) {
                                     <span class="app-status app-status--failed">Failed</span>
