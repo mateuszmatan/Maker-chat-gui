@@ -64,17 +64,19 @@ export interface EventPage {
 
 export type StageKey = 'gui' | 'ai' | 'backend';
 
-export type StageStatus = 'SUCCESS' | 'FAILED' | 'REJECTED' | 'SKIPPED';
+export type StepStatus = 'SUCCESS' | 'FAILED' | 'REJECTED' | 'SKIPPED' | 'UNKNOWN';
 
-export interface StageDetails {
+export interface StepDetails {
     metadata?: Record<string, string | number | null>;
     prompt?: string;
     sql?: string;
+    answer?: string;
     columns?: string[];
     rows?: string[][];
     totalRows?: number;
     executedKdbSql?: string;
-    serviceDurationMs?: string;
+    serviceDurationMs?: number;
+    connectionMs?: number;
     traceId?: string;
     raw?: string;
 }
@@ -82,16 +84,40 @@ export interface StageDetails {
 export interface Stage {
     key: StageKey;
     name: string;
-    status: StageStatus;
+    status: StepStatus;
     startedAt: string | null;
     durationMs: number | null;
     error: string | null;
-    details: StageDetails;
+    details: StepDetails;
+}
+
+export interface Participant {
+    key: string;
+    name: string;
+    role: string | null;
+}
+
+export interface Hop {
+    step: number;
+    stage: StageKey;
+    from: string;
+    to: string;
+    label: string;
+    status: StepStatus;
+    at: string | null;
+    durationMs: number | null;
+    timedFromStep: number | null;
+    reported: boolean;
+    note: string | null;
+    error: string | null;
+    details: StepDetails;
 }
 
 export interface EventDetails {
     event: EventRow;
     stages: Stage[];
+    participants: Participant[];
+    path: Hop[];
 }
 
 export interface Bucket {

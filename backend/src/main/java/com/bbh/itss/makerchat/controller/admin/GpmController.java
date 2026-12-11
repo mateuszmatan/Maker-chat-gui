@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "GPM view", description = "Event log (audit table) with the stage pipeline of every request")
+@Tag(name = "GPM view", description = "Event log (audit table) with the stage pipeline and the communication path of every request")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api")
@@ -48,7 +48,10 @@ public class GpmController {
                 sort, descending);
     }
 
-    @Operation(summary = "Stages of one event: AIden GUI, AI Lab and the data backend, with result, time spent and details")
+    @Operation(summary = "Stages and communication path of one event",
+            description = "The stages (AIden GUI, AI Lab, data backend) with result, time spent and details, and every message"
+                    + " between the business user, the GUI, AI Lab, the data service and its database in the order it travelled."
+                    + " A step carries a time only where the audit log or the data service recorded one.")
     @GetMapping("/gpm/events/{eventId}")
     public EventDetails details(@PathVariable Long eventId) {
         return events.details(eventId);

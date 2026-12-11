@@ -1,48 +1,130 @@
-<app-modal [title]="'Event ' + eventId()" [wide]="true" (closed)="closed.emit()">
+<app-modal [title]="'Event ' + eventId()" [fullWidth]="true" (closed)="closed.emit()">
     @if (details(); as loaded) {
         <v6-details-summary [data]="summary()!"/>
 
-        <h3 class="app-section-title pipeline__title">Processing stages</h3>
-        <p class="app-hint">Point at a stage to see what it received and returned. The stage that stopped the request is selected first.</p>
-        <ol class="pipeline">
-            @for (stage of loaded.stages; track stage.key) {
-                <li class="pipeline__stage" tabindex="0" role="button"
-                    [class.pipeline__stage--success]="stage.status === 'SUCCESS'"
-                    [class.pipeline__stage--failed]="stage.status === 'FAILED'"
-                    [class.pipeline__stage--rejected]="stage.status === 'REJECTED'"
-                    [class.pipeline__stage--skipped]="stage.status === 'SKIPPED'"
-                    [class.pipeline__stage--highlighted]="stage.key === highlightedStageKey()"
-                    [attr.aria-pressed]="stage.key === highlightedStageKey()"
-                    (mouseenter)="highlight(stage)" (focus)="highlight(stage)" (click)="highlight(stage)">
-                    <span class="pipeline__step">Stage {{ $index + 1 }}</span>
-                    <span class="pipeline__name">{{ stage.name }}</span>
-                    <span class="pipeline__result">
-                        <span class="app-status"
-                              [class.app-status--success]="stage.status === 'SUCCESS'"
-                              [class.app-status--failed]="stage.status === 'FAILED'"
-                              [class.app-status--rejected]="stage.status === 'REJECTED'"
-                              [class.app-status--skipped]="stage.status === 'SKIPPED'">{{ statusLabels[stage.status] }}</span>
-                        <span class="pipeline__time">{{ stage.durationMs | duration }}</span>
-                    </span>
-                </li>
-            }
-        </ol>
+        <div class="inspection">
+            <div class="inspection__flow">
+                <h3 class="app-section-title">Processing stages</h3>
+                <p class="app-hint">Point at a stage, or at a step of the communication path, to see what it received and returned. The stage that stopped the request is selected first.</p>
+                <ol class="pipeline">
+                    @for (stage of loaded.stages; track stage.key) {
+                        <li class="pipeline__stage" tabindex="0" role="button"
+                            [class.pipeline__stage--success]="stage.status === 'SUCCESS'"
+                            [class.pipeline__stage--failed]="stage.status === 'FAILED'"
+                            [class.pipeline__stage--rejected]="stage.status === 'REJECTED'"
+                            [class.pipeline__stage--skipped]="stage.status === 'SKIPPED'"
+                            [class.pipeline__stage--highlighted]="stage.key === highlightedStageKey()"
+                            [attr.aria-pressed]="stage.key === highlightedStageKey() && highlightedStep() === undefined"
+                            (mouseenter)="highlight(stage)" (focus)="highlight(stage)" (click)="highlight(stage)">
+                            <span class="pipeline__step">Stage {{ $index + 1 }}</span>
+                            <span class="pipeline__name">{{ stage.name }}</span>
+                            <span class="pipeline__result">
+                                <span class="app-status"
+                                      [class.app-status--success]="stage.status === 'SUCCESS'"
+                                      [class.app-status--failed]="stage.status === 'FAILED'"
+                                      [class.app-status--rejected]="stage.status === 'REJECTED'"
+                                      [class.app-status--skipped]="stage.status === 'SKIPPED'">{{ statusLabels[stage.status] }}</span>
+                                <span class="pipeline__time">{{ stage.durationMs | duration }}</span>
+                            </span>
+                        </li>
+                    }
+                </ol>
 
-        @if (highlightedStage(); as stage) {
-            <section class="stage" aria-live="polite">
-                <h3 class="app-section-title">{{ stage.name }}</h3>
-                @if (stage.error) {
-                    <div class="alert alert-danger stage__error" role="alert">
-                        <strong>{{ statusLabels[stage.status] }}:</strong> {{ stage.error }}
-                    </div>
-                }
-                @switch (stage.key) {
-                    @case ('gui') {
+                <h3 class="app-section-title inspection__path-title">Communication path</h3>
+                <p class="app-hint">Every message of this request in the order it travelled. A stage time is the sum of its measured steps.</p>
+                <app-event-path [participants]="loaded.participants" [path]="loaded.path"
+                                [selectedStep]="highlightedStep()" [selectedStage]="highlightedStageKey()"
+                                (stepSelected)="highlightStep($event)"/>
+            </div>
+
+            @if (subject(); as subject) {
+                <section class="stage inspection__details" aria-live="polite">
+                    <header class="stage__header">
+                        <h3 class="app-section-title">{{ subject.title }}</h3>
+                        <span class="app-status"
+                              [class.app-status--success]="subject.status === 'SUCCESS'"
+                              [class.app-status--failed]="subject.status === 'FAILED'"
+                              [class.app-status--rejected]="subject.status === 'REJECTED'"
+                              [class.app-status--skipped]="subject.status === 'SKIPPED' || subject.status === 'UNKNOWN'">{{ statusLabels[subject.status] }}</span>
+                    </header>
+                    <p class="stage__caption">{{ subject.caption }}</p>
+                    <dl class="stage__facts">
+                        @for (fact of subject.facts; track fact.label) {
+                            <div>
+                                <dt>{{ fact.label }}</dt>
+                                <dd>{{ fact.value }}</dd>
+                            </div>
+                        }
+                    </dl>
+                    @if (subject.error) {
+                        <div class="alert alert-danger stage__error" role="alert">
+                            <strong>{{ statusLabels[subject.status] }}:</strong> {{ subject.error }}
+                        </div>
+                    }
+                    @if (subject.note) {
+                        <p class="stage__note">{{ subject.note }}</p>
+                    }
+                    @if (subject.status === 'SKIPPED') {
+                        <p class="app-empty">{{ subject.notReached }}</p>
+                    }
+                    @if (subject.details.prompt) {
                         <h4 class="stage__label">Prompt</h4>
-                        <pre class="stage__code">{{ stage.details.prompt }}</pre>
+                        <pre class="stage__code">{{ subject.details.prompt }}</pre>
+                    }
+                    @if (subject.details.sql) {
+                        <h4 class="stage__label">{{ subject.sqlHeading }}</h4>
+                        <pre class="stage__code">{{ subject.details.sql }}</pre>
+                    }
+                    @if (subject.details.answer) {
+                        <h4 class="stage__label">{{ subject.answerHeading }}</h4>
+                        <pre class="stage__code">{{ subject.details.answer }}</pre>
+                    }
+                    @if (subject.details.executedKdbSql) {
+                        <h4 class="stage__label">Statement run by the data service</h4>
+                        <pre class="stage__code">{{ subject.details.executedKdbSql }}</pre>
+                    }
+                    @if (subject.details.columns; as columns) {
+                        <h4 class="stage__label">
+                            Data response
+                            <span class="app-hint">
+                                {{ subject.details.rows?.length ?? 0 }} of {{ subject.details.totalRows ?? 0 }} rows
+                                @if (subject.details.serviceDurationMs !== undefined) {
+                                    · {{ subject.details.serviceDurationMs | duration }} in the data service
+                                }
+                                @if (subject.details.connectionMs !== undefined) {
+                                    · {{ subject.details.connectionMs | duration }} on the connection
+                                }
+                            </span>
+                        </h4>
+                        <div class="table-responsive stage__data">
+                            <table class="table table-sm app-table">
+                                <thead>
+                                <tr>
+                                    @for (column of columns; track $index) {
+                                        <th scope="col">{{ column }}</th>
+                                    }
+                                </tr>
+                                </thead>
+                                <tbody>
+                                    @for (row of subject.details.rows ?? []; track $index) {
+                                        <tr>
+                                            @for (cell of row; track $index) {
+                                                <td>{{ cell }}</td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    @if (subject.details.raw) {
+                        <h4 class="stage__label">Raw response</h4>
+                        <pre class="stage__code">{{ subject.details.raw }}</pre>
+                    }
+                    @if (subject.details.metadata) {
                         <h4 class="stage__label">Metadata</h4>
                         <dl class="stage__metadata">
-                            @for (entry of metadataEntries(stage); track entry[0]) {
+                            @for (entry of metadataEntries(subject.details); track entry[0]) {
                                 <div>
                                     <dt>{{ entry[0] }}</dt>
                                     <dd>{{ entry[1] ?? '–' }}</dd>
@@ -50,67 +132,9 @@
                             }
                         </dl>
                     }
-                    @case ('ai') {
-                        <h4 class="stage__label">{{ stage.status === 'SUCCESS' ? 'Generated SQL' : 'Response of AI Lab' }}</h4>
-                        @if (stage.details.sql) {
-                            <pre class="stage__code">{{ stage.details.sql }}</pre>
-                        } @else {
-                            <p class="app-empty">AI Lab returned no SQL.</p>
-                        }
-                    }
-                    @case ('backend') {
-                        @if (stage.status === 'SKIPPED') {
-                            <p class="app-empty">The request stopped before this stage.</p>
-                        } @else {
-                            <h4 class="stage__label">Executed SQL</h4>
-                            <pre class="stage__code">{{ stage.details.sql }}</pre>
-                            @if (stage.details.executedKdbSql) {
-                                <h4 class="stage__label">Statement run by the data service</h4>
-                                <pre class="stage__code">{{ stage.details.executedKdbSql }}</pre>
-                            }
-                            @if (stage.details.columns; as columns) {
-                                <h4 class="stage__label">
-                                    Data response
-                                    <span class="app-hint">
-                                        {{ stage.details.rows?.length ?? 0 }} of {{ stage.details.totalRows ?? 0 }} rows
-                                        @if (stage.details.serviceDurationMs) {
-                                            · {{ stage.details.serviceDurationMs }} ms in the data service
-                                        }
-                                        @if (stage.details.traceId) {
-                                            · trace {{ stage.details.traceId }}
-                                        }
-                                    </span>
-                                </h4>
-                                <div class="table-responsive stage__data">
-                                    <table class="table table-sm app-table">
-                                        <thead>
-                                        <tr>
-                                            @for (column of columns; track $index) {
-                                                <th scope="col">{{ column }}</th>
-                                            }
-                                        </tr>
-                                        </thead>
-                                        <tbody>
-                                            @for (row of stage.details.rows ?? []; track $index) {
-                                                <tr>
-                                                    @for (cell of row; track $index) {
-                                                        <td>{{ cell }}</td>
-                                                    }
-                                                </tr>
-                                            }
-                                        </tbody>
-                                    </table>
-                                </div>
-                            }
-                            @if (stage.details.raw) {
-                                <h4 class="stage__label">Raw response</h4>
-                                <pre class="stage__code">{{ stage.details.raw }}</pre>
-                            }
-                        }
-                    }
-                }
-            </section>
-        }
+                </section>
+            }
+        </div>
     } @else if (loadFailure(); as failure) {
         <div class="alert alert-danger" role="alert">{{ failure }}</div>
     } @else {

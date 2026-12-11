@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import lombok.AccessLevel;
+import lombok.Builder;
 import lombok.NoArgsConstructor;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -33,10 +34,19 @@ public final class AdminDtos {
 
     public record PageResult<T>(List<T> content, long totalElements) {}
 
-    public record Stage(String key, String name, String status, LocalDateTime startedAt, Long durationMs,
+    public enum StepStatus { SUCCESS, FAILED, REJECTED, SKIPPED, UNKNOWN }
+
+    public record Stage(String key, String name, StepStatus status, LocalDateTime startedAt, Long durationMs,
                         String error, Map<String, Object> details) {}
 
-    public record EventDetails(EventRow event, List<Stage> stages) {}
+    public record Participant(String key, String name, String role) {}
+
+    @Builder
+    public record Hop(int step, String stage, String from, String to, String label, StepStatus status, LocalDateTime at,
+                      Long durationMs, Integer timedFromStep, boolean reported, String note, String error,
+                      Map<String, Object> details) {}
+
+    public record EventDetails(EventRow event, List<Stage> stages, List<Participant> participants, List<Hop> path) {}
 
     public record Bucket(String key, long prompts, long failures, double failurePct, long p95Ms) {}
 

@@ -3,6 +3,7 @@ package com.bbh.itss.makerchat.outside;
 import static com.bbh.itss.makerchat.dto.results.ChatResultCode.ERROR_FROM_AI;
 import static com.bbh.itss.makerchat.dto.results.ChatResultCode.ERROR_FROM_KDB;
 import static com.bbh.itss.makerchat.dto.results.ChatResultCode.REJECT_AT_LLM_NO_DATA_MUTATION;
+import static com.bbh.itss.makerchat.dto.results.ChatResultCode.UNKNOWN;
 import static com.bbh.itss.makerchat.outside.DemoServicesController.UNKNOWN_COLUMN_ERROR;
 import static com.bbh.itss.makerchat.outside.DemoServicesController.UNKNOWN_COLUMN_SQL;
 import static com.bbh.itss.makerchat.outside.DemoServicesController.VOLUME_SQL;
@@ -23,6 +24,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -44,9 +46,19 @@ public class DemoData implements ApplicationRunner {
     private static final int FUND_ACCOUNTING_EVERY_NTH_EVENT = 6;
     private static final String SYSTEM = "SYSTEM";
 
-    private enum Outcome { SUCCESS, DATA_SERVICE_FAILURE, REJECTED_BY_LLM, AI_LAB_FAILURE }
+    private static final String FUND_PRICE_SPARQL = "SELECT ?fund ?priceDate ?price WHERE { ?fund :hasPrice ?entry ."
+            + " ?entry :priceDate ?priceDate ; :price ?price } ORDER BY DESC(?priceDate) LIMIT 3";
+    private static final List<Map<String, String>> FUND_PRICE_ROWS = List.of(
+            fundPrice("2026-12-10", "148.2201"), fundPrice("2026-12-09", "147.9034"), fundPrice("2026-12-08", "147.5510"));
+
+    private enum Outcome { SUCCESS, DATA_SERVICE_FAILURE, REJECTED_BY_LLM, AI_LAB_FAILURE, SERVED_BY_IDF, NO_PREPARED_QUERY }
 
     private record Scenario(String prompt, Outcome outcome) {}
+
+    private static final List<Scenario> FUND_ACCOUNTING_SCENARIOS = List.of(
+            new Scenario("Latest prices of the Global Equity Fund", Outcome.SERVED_BY_IDF),
+            new Scenario("Which funds were repriced after the cut-off yesterday?", Outcome.NO_PREPARED_QUERY),
+            new Scenario("Price history of the Global Equity Fund for this week", Outcome.SERVED_BY_IDF));
 
     private static final List<Scenario> SCENARIOS = List.of(
             new Scenario("Show me the total FX volume by currency pair since January 2026", Outcome.SUCCESS),
@@ -139,36 +151,58 @@ public class DemoData implements ApplicationRunner {
     }
 
     private void event(int index, UserProfile user, LocalDateTime requested) throws JsonProcessingException {
-        Scenario scenario = SCENARIOS.get(index % SCENARIOS.size());
-        long domainId = index % FUND_ACCOUNTING_EVERY_NTH_EVENT == 0 ? FUND_ACCOUNTING : FOREIGN_EXCHANGE;
+        boolean fundAccounting = index % FUND_ACCOUNTING_EVERY_NTH_EVENT == 0;
+        Scenario scenario = fundAccounting ? FUND_ACCOUNTING_SCENARIOS.get(index / FUND_ACCOUNTING_EVERY_NTH_EVENT % FUND_ACCOUNTING_SCENARIOS.size())
+                : SCENARIOS.get(index % SCENARIOS.size());
         long aiLabMillis = 700 + (index * 137L) % 2600;
         long dataServiceMillis = 90 + (index * 61L) % 900;
-        LocalDateTime sentToLlm = requested.plusNanos(60_000_000);
-        LocalDateTime llmAnswered = sentToLlm.plusNanos(aiLabMillis * 1_000_000);
-        LocalDateTime sqlAnswered = llmAnswered.plusNanos(dataServiceMillis * 1_000_000);
+        long connectionMillis = 9 + index % 23;
+        LocalDateTime sentToLlm = after(requested, 35 + index % 45);
+        LocalDateTime llmAnswered = after(sentToLlm, aiLabMillis);
+        LocalDateTime sqlSent = after(llmAnswered, 4);
+        LocalDateTime sqlAnswered = after(sqlSent, dataServiceMillis);
+        LocalDateTime queryPrepared = after(requested, 40);
         String requestId = UUID.randomUUID().toString();
 
         Event event = new Event().setSessionId("demo-session").setRequestId(requestId).setUserId(user.getUserId())
-                .setRequestTimestamp(requested).setRequestMessage(scenario.prompt()).setRequestToLLMTimestamp(sentToLlm)
-                .setActiveConfigVersion(domainId == FOREIGN_EXCHANGE ? 2L : 1L);
+                .setRequestTimestamp(requested).setRequestMessage(scenario.prompt());
+        if (!fundAccounting) {
+            event.setRequestToLLMTimestamp(sentToLlm).setActiveConfigVersion(2L);
+        }
         switch (scenario.outcome()) {
             case SUCCESS -> event.setResponseFromLLM(VOLUME_SQL).setResponseFromLLMTimestamp(llmAnswered)
-                    .setSqlExecuted(VOLUME_SQL).setSqlExecutionTimestamp(llmAnswered).setSqlResponseTimestamp(sqlAnswered)
-                    .setResponseTimestamp(sqlAnswered.plusNanos(20_000_000)).setResponseMessage(objectMapper.writeValueAsString(
-                            DemoServicesController.volumeResponse(VOLUME_SQL, requestId, dataServiceMillis)));
+                    .setSqlExecuted(VOLUME_SQL).setSqlExecutionTimestamp(sqlSent).setSqlResponseTimestamp(sqlAnswered)
+                    .setResponseTimestamp(after(sqlAnswered, 20)).setResponseMessage(objectMapper.writeValueAsString(
+                            DemoServicesController.volumeResponse(VOLUME_SQL, requestId, dataServiceMillis - connectionMillis)));
             case DATA_SERVICE_FAILURE -> event.setResponseFromLLM(UNKNOWN_COLUMN_SQL).setResponseFromLLMTimestamp(llmAnswered)
-                    .setSqlExecutionTimestamp(llmAnswered).setResponseTimestamp(sqlAnswered)
+                    .setSqlExecutionTimestamp(sqlSent).setResponseTimestamp(sqlAnswered)
                     .setResponseMessage(ERROR_FROM_KDB.getResult() + ": " + UNKNOWN_COLUMN_ERROR);
             case REJECTED_BY_LLM -> event.setResponseFromLLM(REJECT_AT_LLM_NO_DATA_MUTATION.name())
-                    .setResponseFromLLMTimestamp(llmAnswered).setResponseTimestamp(llmAnswered)
+                    .setResponseFromLLMTimestamp(llmAnswered).setResponseTimestamp(after(llmAnswered, 15))
                     .setResponseMessage(REJECT_AT_LLM_NO_DATA_MUTATION.getResult());
             case AI_LAB_FAILURE -> event.setResponseTimestamp(llmAnswered)
                     .setResponseMessage(ERROR_FROM_AI.getResult() + ": the AI service is temporarily unavailable (HTTP 503)");
+            case SERVED_BY_IDF -> event.setResponseFromLLM(FUND_PRICE_SPARQL).setFinalSparql(FUND_PRICE_SPARQL)
+                    .setResponseFromLLMTimestamp(queryPrepared).setResponseTimestamp(after(queryPrepared, dataServiceMillis))
+                    .setResponseMessage(objectMapper.writeValueAsString(FUND_PRICE_ROWS));
+            case NO_PREPARED_QUERY -> event.setResponseTimestamp(queryPrepared).setResponseMessage(UNKNOWN.getResult());
         }
 
-        ChatGroup group = new ChatGroup().setUserId(user.getUserId()).setDomainId(domainId)
+        ChatGroup group = new ChatGroup().setUserId(user.getUserId()).setDomainId(fundAccounting ? FUND_ACCOUNTING : FOREIGN_EXCHANGE)
                 .setGroupName(scenario.prompt()).setCreatedTimestamp(requested);
         group.addEvent(event);
         chatGroups.save(group);
+    }
+
+    private static Map<String, String> fundPrice(String priceDate, String price) {
+        Map<String, String> row = new LinkedHashMap<>();
+        row.put("fund", "Global Equity Fund");
+        row.put("priceDate", priceDate);
+        row.put("price", price);
+        return row;
+    }
+
+    private static LocalDateTime after(LocalDateTime moment, long millis) {
+        return moment.plusNanos(millis * 1_000_000);
     }
 }

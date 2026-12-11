@@ -5,7 +5,7 @@ import {ModalComponent} from './modal.component';
 @Component({
     imports: [ModalComponent],
     template: `
-        <app-modal title="Edit user" [wide]="wide" (closed)="closedTimes = closedTimes + 1">
+        <app-modal title="Edit user" [wide]="wide" [fullWidth]="fullWidth" (closed)="closedTimes = closedTimes + 1">
             <p class="projected-body">Body</p>
             <button modalFooter type="button" class="projected-action">Save</button>
         </app-modal>
@@ -13,6 +13,7 @@ import {ModalComponent} from './modal.component';
 })
 class ModalHostComponent {
     wide = false;
+    fullWidth = false;
     closedTimes = 0;
 }
 
@@ -38,6 +39,15 @@ describe('ModalComponent', () => {
         fixture.detectChanges();
 
         expect(page.querySelector('.modal-dialog')?.classList).toContain('modal-xl');
+    });
+
+    it('can use the whole width of the window', () => {
+        fixture.componentInstance.fullWidth = true;
+        fixture.detectChanges();
+
+        expect(page.querySelector('.modal-dialog')?.classList).toContain('modal-full');
+        expect(page.querySelector('.modal-dialog')?.classList).toContain('modal-xl');
+        expect(page.querySelector('.modal-dialog')?.classList).not.toContain('modal-lg');
     });
 
     it('closes on the close button, on Escape and on a click outside the dialog', () => {

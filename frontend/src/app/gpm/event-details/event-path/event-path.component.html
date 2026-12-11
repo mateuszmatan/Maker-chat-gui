@@ -1,0 +1,61 @@
+<div class="path" [style.--lanes]="participants().length">
+    <div class="path__row path__row--head" aria-hidden="true">
+        <span class="path__step">#</span>
+        <div class="path__participants">
+            @for (participant of participants(); track participant.key) {
+                <span class="path__participant" [class.path__participant--active]="participantsOfSelection().has(participant.key)">
+                    <strong>{{ participant.name }}</strong>
+                    @if (participant.role) {
+                        <span>{{ participant.role }}</span>
+                    }
+                </span>
+            }
+        </div>
+        <span class="path__label">Step</span>
+        <span class="path__time">Time</span>
+    </div>
+    <ol class="path__hops">
+        @for (row of rows(); track row.hop.step) {
+            <li class="path__row" tabindex="0" role="button" [attr.aria-label]="row.description"
+                [attr.aria-pressed]="row.hop.step === selectedStep()"
+                [class.path__row--failed]="row.hop.status === 'FAILED'"
+                [class.path__row--rejected]="row.hop.status === 'REJECTED'"
+                [class.path__row--skipped]="row.hop.status === 'SKIPPED'"
+                [class.path__row--unknown]="row.hop.status === 'UNKNOWN'"
+                [class.path__row--selected]="row.hop.step === selectedStep()"
+                [class.path__row--timed]="stepsTimedWithSelection().has(row.hop.step)"
+                [class.path__row--in-stage]="selectedStep() === undefined && row.hop.stage === selectedStage()"
+                (mouseenter)="select(row.hop)" (focus)="select(row.hop)" (click)="select(row.hop)">
+                <span class="path__step">{{ row.hop.step }}</span>
+                <div class="path__lanes">
+                    <span class="path__arrow" [style.grid-column]="row.laneColumns"
+                          [class.path__arrow--back]="row.direction === 'back'"
+                          [class.path__arrow--self]="row.direction === 'self'"></span>
+                </div>
+                <span class="path__label">
+                    <span class="path__route">{{ row.route }}</span>
+                    <span class="path__action">{{ row.hop.label }}</span>
+                    @if (row.outcome) {
+                        <span class="path__outcome">{{ row.outcome }}</span>
+                    }
+                    @if (row.reportedTime) {
+                        <span class="path__reported">{{ row.reportedTime }} reported by the service</span>
+                    }
+                </span>
+                <span class="path__time"
+                      [class.path__time--start]="row.spanPart === 'start'"
+                      [class.path__time--middle]="row.spanPart === 'middle'"
+                      [class.path__time--end]="row.spanPart === 'end'"
+                      [class.path__time--single]="row.spanPart === 'single'">{{ row.measuredTime }}</span>
+            </li>
+        }
+    </ol>
+    <ul class="path__legend" aria-hidden="true">
+        <li><span class="path__sample"></span>completed</li>
+        <li><span class="path__sample path__sample--failed"></span>failed</li>
+        <li><span class="path__sample path__sample--rejected"></span>rejected</li>
+        <li><span class="path__sample path__sample--unknown"></span>not visible from the GUI server</li>
+        <li><span class="path__sample path__sample--skipped"></span>not reached</li>
+        <li><span class="path__bracket"></span>time measured by the GUI server</li>
+    </ul>
+</div>

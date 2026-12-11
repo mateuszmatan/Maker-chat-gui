@@ -1,0 +1,332 @@
+.path {
+    --path-columns: 26px minmax(calc(var(--lanes) * 54px), 11fr) minmax(0, 8fr) 86px;
+    font-size: 0.82rem;
+    color: var(--app-text);
+}
+
+.path__hops {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.path__row {
+    display: grid;
+    grid-template-columns: var(--path-columns);
+    column-gap: 10px;
+    align-items: stretch;
+    min-height: 30px;
+    border-bottom: 1px solid var(--app-border);
+    background: #ffffff;
+    cursor: pointer;
+}
+
+.path__row--head {
+    min-height: 0;
+    border-bottom: 2px solid var(--app-blue);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--app-muted);
+    cursor: default;
+}
+
+.path__row--head .path__step,
+.path__row--head .path__label,
+.path__row--head .path__time {
+    align-self: end;
+    padding: 0 0 4px;
+}
+
+.path__row--head .path__time {
+    padding-left: 16px;
+}
+
+.path__row:focus-visible {
+    outline: 2px solid var(--app-blue);
+    outline-offset: -2px;
+}
+
+.path__row--in-stage,
+.path__row--timed {
+    background: var(--app-surface);
+}
+
+.path__row--selected {
+    background: var(--app-surface-strong);
+    box-shadow: inset 3px 0 0 var(--app-blue);
+}
+
+.path__step {
+    align-self: center;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: var(--app-muted);
+}
+
+.path__participants {
+    display: grid;
+    grid-template-columns: repeat(var(--lanes), minmax(0, 1fr));
+}
+
+.path__participant {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 2px 1px 4px;
+    text-align: center;
+    line-height: 1.2;
+    letter-spacing: 0;
+    text-transform: none;
+    font-weight: 400;
+}
+
+.path__participant strong {
+    font-size: 0.68rem;
+    color: var(--app-navy);
+}
+
+.path__participant--active {
+    background: var(--app-surface-strong);
+    box-shadow: inset 0 -2px 0 var(--app-blue);
+}
+
+.path__lanes {
+    display: grid;
+    grid-template-columns: repeat(calc(var(--lanes) * 2), minmax(0, 1fr));
+    align-items: center;
+    background-image: linear-gradient(to right, transparent calc(50% - 0.5px), var(--app-border) calc(50% - 0.5px),
+        var(--app-border) calc(50% + 0.5px), transparent calc(50% + 0.5px));
+    background-size: calc(100% / var(--lanes)) 100%;
+    color: var(--app-blue);
+}
+
+.path__arrow {
+    position: relative;
+    height: 2px;
+    background: currentColor;
+}
+
+.path__arrow::before {
+    content: '';
+    position: absolute;
+    top: -3px;
+    left: -4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.path__arrow::after {
+    content: '';
+    position: absolute;
+    top: -4px;
+    right: 0;
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+    border-left: 9px solid currentColor;
+}
+
+.path__arrow--back::before {
+    right: -4px;
+    left: auto;
+}
+
+.path__arrow--back::after {
+    right: auto;
+    left: 0;
+    border-right: 9px solid currentColor;
+    border-left: 0;
+}
+
+.path__arrow--self {
+    justify-self: center;
+    width: 16px;
+    height: 16px;
+    border: 3px solid currentColor;
+    border-radius: 50%;
+    background: #ffffff;
+}
+
+.path__arrow--self::before,
+.path__arrow--self::after {
+    content: none;
+}
+
+.path__row--failed .path__lanes {
+    color: var(--app-red);
+}
+
+.path__row--rejected .path__lanes {
+    color: var(--app-warning);
+}
+
+.path__row--skipped .path__lanes,
+.path__row--unknown .path__lanes {
+    color: #9aa6b2;
+}
+
+.path__row--skipped .path__arrow:not(.path__arrow--self) {
+    background: repeating-linear-gradient(to right, currentColor 0 7px, transparent 7px 12px);
+}
+
+.path__row--unknown .path__arrow:not(.path__arrow--self) {
+    background: repeating-linear-gradient(to right, currentColor 0 2px, transparent 2px 6px);
+}
+
+.path__row--skipped .path__arrow--self {
+    border-style: dashed;
+}
+
+.path__row--unknown .path__arrow--self {
+    border-style: dotted;
+}
+
+.path__row--skipped .path__label,
+.path__row--skipped .path__step {
+    color: #8a96a3;
+}
+
+.path__label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1px 8px;
+    padding: 4px 0;
+    line-height: 1.25;
+}
+
+.path__route {
+    display: none;
+    flex-basis: 100%;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--app-muted);
+}
+
+.path__outcome {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--app-muted);
+}
+
+.path__row--failed .path__outcome {
+    color: var(--app-red);
+}
+
+.path__row--rejected .path__outcome {
+    color: var(--app-warning);
+}
+
+.path__reported {
+    font-size: 0.72rem;
+    color: var(--app-muted);
+}
+
+.path__time {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding-left: 16px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--app-navy);
+}
+
+.path__time--start::before,
+.path__time--middle::before,
+.path__time--end::before,
+.path__time--single::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    bottom: -1px;
+    left: 0;
+    width: 8px;
+    border: 0 solid var(--app-slate);
+    border-right-width: 2px;
+}
+
+.path__time--start::before {
+    top: 50%;
+    border-top-width: 2px;
+}
+
+.path__time--end::before {
+    bottom: 50%;
+    border-bottom-width: 2px;
+}
+
+.path__time--single::before {
+    top: 28%;
+    bottom: 28%;
+    border-top-width: 2px;
+    border-bottom-width: 2px;
+}
+
+.path__legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.72rem;
+    color: var(--app-muted);
+}
+
+.path__legend li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.path__sample {
+    width: 26px;
+    height: 2px;
+    background: var(--app-blue);
+}
+
+.path__sample--failed {
+    background: var(--app-red);
+}
+
+.path__sample--rejected {
+    background: var(--app-warning);
+}
+
+.path__sample--unknown {
+    background: repeating-linear-gradient(to right, #9aa6b2 0 2px, transparent 2px 6px);
+}
+
+.path__sample--skipped {
+    background: repeating-linear-gradient(to right, #9aa6b2 0 7px, transparent 7px 12px);
+}
+
+.path__bracket {
+    width: 7px;
+    height: 12px;
+    border: 2px solid var(--app-slate);
+    border-left: 0;
+}
+
+@media (max-width: 760px) {
+    .path {
+        --path-columns: 22px minmax(0, 1fr) 78px;
+    }
+
+    .path__participants,
+    .path__lanes {
+        display: none;
+    }
+
+    .path__route {
+        display: block;
+    }
+}

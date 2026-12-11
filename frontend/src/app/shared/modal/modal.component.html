@@ -1,7 +1,7 @@
 <div class="modal-backdrop show"></div>
 <div class="modal d-block" role="dialog" aria-modal="true" [attr.aria-label]="title()"
      (click)="closeWhenBackdropClicked($event)">
-    <div class="modal-dialog modal-dialog-scrollable modal-dialog-centered" [class.modal-xl]="wide()" [class.modal-lg]="!wide()"
+    <div class="modal-dialog modal-dialog-scrollable modal-dialog-centered" [class.modal-xl]="wide() || fullWidth()" [class.modal-lg]="!wide() && !fullWidth()" [class.modal-full]="fullWidth()"
          (click)="$event.stopPropagation()">
         <div class="modal-content">
             <div class="modal-header">

@@ -8,6 +8,7 @@ import {Component, HostListener, input, output} from '@angular/core';
 export class ModalComponent {
     readonly title = input.required<string>();
     readonly wide = input(false);
+    readonly fullWidth = input(false);
     readonly closed = output<void>();
 
     @HostListener('document:keydown.escape')

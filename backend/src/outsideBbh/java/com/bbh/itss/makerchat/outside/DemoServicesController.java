@@ -1,15 +1,18 @@
 package com.bbh.itss.makerchat.outside;
 
+import static java.util.concurrent.TimeUnit.NANOSECONDS;
 import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
 
 import com.bbh.itss.makerchat.dto.ai.AIRequest;
 import com.bbh.itss.makerchat.service.api.kdb.dto.KdbResponse;
 import io.swagger.v3.oas.annotations.Hidden;
+import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,9 +41,16 @@ public class DemoServicesController {
             Map.of("currency_pair", "GBP/USD", "volume_usd", "655100000", "trades", "198"),
             Map.of("currency_pair", "USD/CHF", "volume_usd", "214900000", "trades", "77"));
 
+    @Value("${outside.latency.ai-lab:700ms}")
+    private Duration aiLabLatency;
+
+    @Value("${outside.latency.data-service:80ms}")
+    private Duration dataServiceLatency;
+
     @PostMapping("/ai-lab")
-    public Map<String, Map<String, String>> generateSql(@RequestBody AIRequest request) {
+    public Map<String, Map<String, String>> generateSql(@RequestBody AIRequest request) throws InterruptedException {
         String prompt = request.getParams().getPrompt().toLowerCase(Locale.ROOT);
+        Thread.sleep(aiLabLatency.toMillis());
         if (prompt.contains("outage")) {
             throw new ResponseStatusException(SERVICE_UNAVAILABLE, "The demo AI Lab is switched off for this prompt");
         }
@@ -51,12 +61,16 @@ public class DemoServicesController {
 
     @PostMapping("/kdb/query")
     public ResponseEntity<KdbResponse> executeSql(@RequestBody String sql,
-                                                  @RequestHeader(value = "X-Request-Id", required = false) String requestId) {
+                                                  @RequestHeader(value = "X-Request-Id", required = false) String requestId)
+            throws InterruptedException {
+        long started = System.nanoTime();
+        Thread.sleep(dataServiceLatency.toMillis());
+        long elapsedMillis = NANOSECONDS.toMillis(System.nanoTime() - started);
         if (sql.contains("settlement_desk")) {
             return ResponseEntity.status(INTERNAL_SERVER_ERROR).body(KdbResponse.builder()
-                    .executedSql(sql).error(UNKNOWN_COLUMN_ERROR).traceId(requestId).durationMs(12L).rowCount(0L).build());
+                    .executedSql(sql).error(UNKNOWN_COLUMN_ERROR).traceId(requestId).durationMs(elapsedMillis).rowCount(0L).build());
         }
-        return ResponseEntity.ok(volumeResponse(sql, requestId, 85L));
+        return ResponseEntity.ok(volumeResponse(sql, requestId, elapsedMillis));
     }
 
     @GetMapping("/idf/sensitive-data")

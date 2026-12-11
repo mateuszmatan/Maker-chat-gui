@@ -17,3 +17,9 @@
 .modal-backdrop {
     background: var(--app-navy);
 }
+
+@media (min-width: 992px) {
+    .modal-full {
+        --bs-modal-width: min(1520px, calc(100vw - 48px));
+    }
+}

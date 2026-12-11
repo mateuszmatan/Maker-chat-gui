@@ -1,15 +1,15 @@
 package com.bbh.itss.makerchat.service.admin;
 
-import static java.time.temporal.ChronoUnit.MILLIS;
+import static com.bbh.itss.makerchat.service.admin.EventPath.millis;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import com.bbh.itss.makerchat.config.BackendProperties;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.Bucket;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.EventDetails;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.EventRow;
+import com.bbh.itss.makerchat.dto.admin.AdminDtos.Hop;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.Metrics;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.PageResult;
-import com.bbh.itss.makerchat.dto.admin.AdminDtos.Stage;
 import com.bbh.itss.makerchat.entity.Event;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -61,7 +61,7 @@ public class EventLogService {
             "durationMs", "(e.RESPONSE_TIMESTAMP - e.REQUEST_TIMESTAMP)");
 
     private static final String[][] SERVICE_FIELDS = {{"executedSql", "sql"}, {"executedKdbSql", "executedKdbSql"},
-            {"durationMs", "serviceDurationMs"}, {"traceId", "traceId"}};
+            {"durationMs", EventPath.SERVICE_DURATION}, {"traceId", "traceId"}};
 
     public record Filter(String lanId, String prompt, LocalDate from, LocalDate to, boolean failedOnly) {}
 
@@ -103,10 +103,8 @@ public class EventLogService {
         Long domainId = e.getChatGroup() == null ? null : e.getChatGroup().getDomainId();
         String lanId = em.createQuery("select u.userLanId from UserProfile u where u.userId = :id", String.class)
                 .setParameter("id", e.getUserId()).getResultStream().findFirst().orElse(null);
-        String llm = e.getResponseFromLLM();
         String response = e.getResponseMessage();
-        boolean sqlGenerated = llm != null && llm.toLowerCase(Locale.ROOT).contains("select");
-        boolean succeeded = isDataTable(response);
+        String backend = backends.labelFor(domainId);
 
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("eventId", e.getEventId());
@@ -116,24 +114,12 @@ public class EventLogService {
         metadata.put("domainId", domainId);
         metadata.put("chatGroupId", e.getChatGroup() == null ? null : e.getChatGroup().getGroupId());
         metadata.put("promptVersion", e.getActiveConfigVersion());
-        Stage gui = new Stage("gui", "AIden GUI", "SUCCESS", e.getRequestTimestamp(),
-                millis(e.getRequestTimestamp(), e.getRequestToLLMTimestamp()), null,
-                details("metadata", metadata, "prompt", e.getRequestMessage()));
 
-        Stage ai = new Stage("ai", "AI Lab", sqlGenerated ? "SUCCESS" : llm == null ? "FAILED" : "REJECTED",
-                e.getRequestToLLMTimestamp(), millis(e.getRequestToLLMTimestamp(),
-                        endOfStage(e.getResponseFromLLMTimestamp(), !sqlGenerated, e.getResponseTimestamp())),
-                sqlGenerated ? null : response, details("sql", llm));
-
-        String backend = Objects.toString(backends.labelFor(domainId), "Data service");
-        Stage data = new Stage("backend", backend, !sqlGenerated ? "SKIPPED" : succeeded ? "SUCCESS" : "FAILED",
-                e.getSqlExecutionTimestamp(), millis(e.getSqlExecutionTimestamp(),
-                        endOfStage(e.getSqlResponseTimestamp(), !succeeded, e.getResponseTimestamp())),
-                sqlGenerated && !succeeded ? response : null,
-                sqlGenerated ? dataDetails(Objects.toString(e.getSqlExecuted(), llm), succeeded ? response : null) : Map.of());
-
+        List<Hop> path = EventPath.of(e, backend != null, metadata,
+                isDataTable(response) ? tableDetails(e.getSqlExecuted(), response) : Map.of());
         return new EventDetails(new EventRow(e.getEventId(), lanId, e.getRequestTimestamp(), promptStart(e.getRequestMessage()),
-                domainId, !succeeded, millis(e.getRequestTimestamp(), e.getResponseTimestamp())), List.of(gui, ai, data));
+                domainId, !isDataTable(response), millis(e.getRequestTimestamp(), e.getResponseTimestamp())),
+                EventPath.stages(path, backend), EventPath.participants(path, backend), path);
     }
 
     private Query query(String select, Filter f, String order) {
@@ -172,16 +158,8 @@ public class EventLogService {
                 : LocalDateTime.from((TemporalAccessor) value);
     }
 
-    private static boolean isDataTable(String response) {
+    static boolean isDataTable(String response) {
         return response != null && (response.startsWith("{") || response.startsWith("["));
-    }
-
-    private static LocalDateTime endOfStage(LocalDateTime recordedEnd, boolean stageFailed, LocalDateTime finalResponse) {
-        return recordedEnd == null && stageFailed ? finalResponse : recordedEnd;
-    }
-
-    private static Long millis(LocalDateTime from, LocalDateTime to) {
-        return from == null || to == null ? null : MILLIS.between(from, to);
     }
 
     private static String promptStart(String prompt) {
@@ -204,21 +182,11 @@ public class EventLogService {
         return sorted.isEmpty() ? 0 : sorted.get((int) Math.ceil(sorted.size() * 0.95) - 1);
     }
 
-    private static Map<String, Object> details(Object... keysAndValues) {
-        Map<String, Object> map = new LinkedHashMap<>();
-        for (int i = 0; i < keysAndValues.length; i += 2) {
-            if (keysAndValues[i + 1] != null) {
-                map.put((String) keysAndValues[i], keysAndValues[i + 1]);
-            }
-        }
-        return map;
-    }
-
-    private Map<String, Object> dataDetails(String executedSql, String response) {
-        Map<String, Object> map = details("sql", executedSql);
+    private Map<String, Object> tableDetails(String executedSql, String response) {
+        Map<String, Object> map = EventPath.details("sql", executedSql);
         try {
-            JsonNode json = response == null ? null : objectMapper.readTree(response);
-            JsonNode rows = json == null ? null : json.isArray() ? json : json.get("dataTable");
+            JsonNode json = objectMapper.readTree(response);
+            JsonNode rows = json.isArray() ? json : json.get("dataTable");
             if (rows != null && rows.isArray()) {
                 List<String> columns = new ArrayList<>();
                 JsonNode declared = json.get("columns");
@@ -231,9 +199,10 @@ public class EventLogService {
                 map.put("rows", StreamSupport.stream(rows.spliterator(), false).limit(MAX_DETAIL_ROWS)
                         .map(row -> columns.stream().map(c -> row.path(c).asText("")).toList()).toList());
                 map.put("totalRows", rows.size());
-                for (String[] key : SERVICE_FIELDS) {
-                    if (json.hasNonNull(key[0])) {
-                        map.put(key[1], json.get(key[0]).asText());
+                for (String[] field : SERVICE_FIELDS) {
+                    JsonNode value = json.get(field[0]);
+                    if (value != null && !value.isNull()) {
+                        map.put(field[1], value.isNumber() ? value.asLong() : value.asText());
                     }
                 }
             }

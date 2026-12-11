@@ -3,6 +3,7 @@ import {
     apiErrorDetail,
     daysAgo,
     formatDay,
+    formatClock,
     formatDuration,
     formatPercent,
     isoDate,
@@ -34,6 +35,11 @@ describe('format helpers', () => {
         expect(formatDuration(3662)).toBe('3.66 s');
         expect(formatDuration(null)).toBe('–');
         expect(formatDuration(undefined)).toBe('–');
+    });
+
+    it('shows the time of day of a step with milliseconds', () => {
+        expect(formatClock('2026-12-11T14:49:50.006')).toBe('14:49:50.006');
+        expect(formatClock('2026-12-11T04:05:09')).toBe('04:05:09.000');
     });
 
     it('shows percentages with one decimal', () => {

@@ -25,6 +25,12 @@ export const formatDuration = (millis: number | null | undefined): string => {
     return millis < MILLIS_PER_SECOND ? `${millis} ms` : `${(millis / MILLIS_PER_SECOND).toFixed(2)} s`;
 };
 
+export const formatClock = (isoDateTime: string): string => {
+    const moment = new Date(isoDateTime);
+    const clock = [moment.getHours(), moment.getMinutes(), moment.getSeconds()].map(twoDigits).join(':');
+    return `${clock}.${String(moment.getMilliseconds()).padStart(3, '0')}`;
+};
+
 export const formatPercent = (percent: number): string => `${percent.toFixed(1)}%`;
 
 export const apiErrorDetail = (failure: unknown, fallback: string): string => {
