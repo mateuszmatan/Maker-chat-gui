@@ -13,11 +13,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-/** Resolves what the logged-in user may do: product permissions from Auth2 plus DIM_USER_PROFILE.PERMISSION_LIST. */
 @Service
 @RequiredArgsConstructor
 public class AccessService {
-
     public static final String DISABLED = "disabled";
 
     private final SecurityService securityService;
@@ -44,7 +42,6 @@ public class AccessService {
         return securityService.getCurrentUser().getWebId();
     }
 
-    /** Splits "read, ADMIN" (or an array of such values) into [read, admin]. */
     public static List<String> parse(String... permissions) {
         return permissions == null ? List.of() : Arrays.stream(permissions).filter(Objects::nonNull)
                 .flatMap(p -> Arrays.stream(p.split(","))).map(p -> p.trim().toLowerCase(Locale.ROOT))

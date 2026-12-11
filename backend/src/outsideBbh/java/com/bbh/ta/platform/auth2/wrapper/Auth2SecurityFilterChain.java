@@ -13,12 +13,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/**
- * Stand-in for the BBH Auth2 wrapper, used only by builds outside the BBH network (-PoutsideBbh).
- * It signs every request in as the local user, so the application can be used without the BBH login.
- */
 public class Auth2SecurityFilterChain {
-
     public void preconfigureSecurityFilterChain(HttpSecurity http) {
         http.addFilterBefore(new OncePerRequestFilter() {
             @Override

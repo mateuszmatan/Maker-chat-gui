@@ -24,7 +24,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 @RequestMapping("/api")
 public class GpmController {
-
     private final EventLogService events;
     private final AccessService accessService;
 

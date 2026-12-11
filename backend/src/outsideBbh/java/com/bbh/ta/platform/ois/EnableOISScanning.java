@@ -11,15 +11,10 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.core.env.Environment;
 
-/**
- * Stand-in for the BBH OIS library, used only by builds outside the BBH network (-PoutsideBbh).
- * A password entry "name" is read from the property ois.local.name (empty when it is not set).
- */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @Import(EnableOISScanning.LocalPasswords.class)
 public @interface EnableOISScanning {
-
     class LocalPasswords {
         @Bean
         static ConversionService conversionService(Environment environment) {

@@ -46,7 +46,6 @@ public class KDBSqlService {
         return querySql(baseUrl + querySqlUri, sql, null);
     }
 
-    /** Sends the SQL to any data service that follows the kdb contract (kdb, oracle, ...). */
     public KdbResponse querySql(String url, String sql, String requestId) {
         splunkLogger.it(SplunkEntry.take(new LogData()
                 .setMessage(String.format("Received SQL: %s", sql))));

@@ -34,7 +34,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 @RequestMapping("/api/admin")
 public class AdminController {
-
     private final PromptAdminService prompts;
     private final UserAdminService users;
     private final EventLogService events;

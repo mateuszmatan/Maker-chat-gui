@@ -39,7 +39,6 @@ public class AIService {
         return translatePromptToQuery(prompt, null);
     }
 
-    /** Same as above, with the system prompt taken from the active prompt version of the domain. */
     public String translatePromptToQuery(String prompt, Long domainId) {
         if (!StringUtils.hasText(prompt)) {
             log.warn("Received empty or null prompt");
@@ -75,9 +74,8 @@ public class AIService {
     }
 
     private AIRequest buildAIRequest(String prompt, Long domainId) {
-        // the admin panel decides which prompt version is active; the constant is only the fallback
-        String systemPrompt = promptAdminService.activePrompt(domainId).orElse(SYSTEM_PROMPT_SQL);
+        String activeOrDefaultSystemPrompt = promptAdminService.activePrompt(domainId).orElse(SYSTEM_PROMPT_SQL);
         return new AIRequest(AIService.WORKFLOW_SQL, AIService.SPACE_CODE_BAT,
-                new AIParams(prompt + JSON_OUTPUT_FORMAT_PROMPT, systemPrompt));
+                new AIParams(prompt + JSON_OUTPUT_FORMAT_PROMPT, activeOrDefaultSystemPrompt));
     }
 }

@@ -74,11 +74,10 @@ public class ChatRequestService {
         Long domainId = request.domainId();
 
         try {
-            // one data service per database (kdb, oracle, ...): the domain decides which one answers
             Optional<Backend> backend = backends.forDomain(domainId);
             if (backend.isPresent()) {
                 try {
-                    return handleKdbRequest(question, event, domainId, backend.get());
+                    return handleDataServiceRequest(question, event, domainId, backend.get());
                 } finally {
                     auditStages(event);
                 }
@@ -135,8 +134,7 @@ public class ChatRequestService {
     }
 
     @NotNull
-    private ChatResponse handleKdbRequest(String question, Event event, Long domainId, Backend backend) {
-        // --------------------------- SQL data service (KDB, Oracle, ...) ---------------------------
+    private ChatResponse handleDataServiceRequest(String question, Event event, Long domainId, Backend backend) {
         log.info("Started processing chat request for {} prompt: {}", backend.getLabel(), question);
 
         event.setActiveConfigVersion(domainRegistryRepository.findByDomainId(domainId).getActiveConfigVersion());
@@ -266,7 +264,6 @@ public class ChatRequestService {
         }
     }
 
-    /** Stage timestamps are set on the in-memory event; without this the GPM view has no time spent per stage. */
     private void auditStages(Event event) {
         try {
             chatAuditService.recordChatAuditStages(event);

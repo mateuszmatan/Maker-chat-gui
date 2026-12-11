@@ -13,11 +13,9 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/** /api/admin needs the admin permission, /api/gpm the gpm (or admin) one, and a disabled user cannot chat. */
 @Configuration
 @RequiredArgsConstructor
 public class AccessConfig implements WebMvcConfigurer, HandlerInterceptor {
-
     private final AccessService accessService;
 
     @Override

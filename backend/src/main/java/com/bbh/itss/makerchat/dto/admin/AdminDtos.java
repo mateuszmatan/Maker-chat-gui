@@ -8,10 +8,8 @@ import java.util.Map;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** Request / response shapes of the admin panel and the GPM view. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class AdminDtos {
-
     public record Access(String lanId, boolean admin, boolean gpm, boolean disabled) {}
 
     public record DomainInfo(Long id, String name, Long activeVersion, String backend) {}
@@ -35,7 +33,6 @@ public final class AdminDtos {
 
     public record PageResult<T>(List<T> content, long totalElements) {}
 
-    /** One step of the request pipeline; status is SUCCESS, FAILED, REJECTED or SKIPPED. */
     public record Stage(String key, String name, String status, LocalDateTime startedAt, Long durationMs,
                         String error, Map<String, Object> details) {}
 

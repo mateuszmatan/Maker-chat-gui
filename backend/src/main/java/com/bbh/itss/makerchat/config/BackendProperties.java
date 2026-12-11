@@ -9,15 +9,10 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
-/**
- * Data services, one per database (kdb, oracle, ...). Every service takes the generated SQL on
- * POST {url} and answers with the KdbResponse JSON, so adding a database is configuration only.
- */
 @Data
 @Component
 @ConfigurationProperties(prefix = "api")
 public class BackendProperties {
-
     private Map<String, Backend> backends = new LinkedHashMap<>();
 
     @Data

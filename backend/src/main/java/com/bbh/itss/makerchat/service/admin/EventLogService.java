@@ -37,19 +37,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * Read side of the audit table FCT_EVENT_LOG: the GPM event list, the stage pipeline of one event and the
- * prompt metrics. An event counts as failed when its final response is not a JSON data table.
- */
 @Service
 @RequiredArgsConstructor
 public class EventLogService {
-
     static final int MAX_METRIC_EVENTS = 100_000;
     static final int MAX_DETAIL_ROWS = 50;
     private static final int RECENT_FAILURES = 5;
 
-    // Native SQL on purpose: HQL refuses substr()/lower() on CLOB columns, plain SQL runs on Oracle and on H2 alike.
     private static final String SELECT = "select e.EVENT_ID, u.USER_LAN_ID, e.REQUEST_TIMESTAMP,"
             + " to_char(substr(e.REQUEST_MESSAGE, 1, 30)), g.DOMAIN_ID, to_char(substr(e.RESPONSE_MESSAGE, 1, 1)),"
             + " e.RESPONSE_TIMESTAMP, e.REQUEST_TO_LLM_TIMESTAMP, e.RESPONSE_FROM_LLM_TIMESTAMP,"
@@ -66,11 +60,9 @@ public class EventLogService {
             "domainId", "g.DOMAIN_ID", "promptStart", "to_char(substr(e.REQUEST_MESSAGE, 1, 30))",
             "durationMs", "(e.RESPONSE_TIMESTAMP - e.REQUEST_TIMESTAMP)");
 
-    /** KdbResponse fields shown on the data service stage, as {json field, name in the details}. */
     private static final String[][] SERVICE_FIELDS = {{"executedSql", "sql"}, {"executedKdbSql", "executedKdbSql"},
             {"durationMs", "serviceDurationMs"}, {"traceId", "traceId"}};
 
-    /** Search criteria of the event list; null values mean "any". */
     public record Filter(String lanId, String prompt, LocalDate from, LocalDate to, boolean failedOnly) {}
 
     private record Raw(EventRow row, Long aiMs, Long backendMs) {}
@@ -114,7 +106,7 @@ public class EventLogService {
         String llm = e.getResponseFromLLM();
         String response = e.getResponseMessage();
         boolean sqlGenerated = llm != null && llm.toLowerCase(Locale.ROOT).contains("select");
-        boolean succeeded = isData(response);
+        boolean succeeded = isDataTable(response);
 
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("eventId", e.getEventId());
@@ -138,7 +130,7 @@ public class EventLogService {
                 sqlGenerated && !succeeded ? response : null,
                 sqlGenerated ? dataDetails(Objects.toString(e.getSqlExecuted(), llm), succeeded ? response : null) : Map.of());
 
-        return new EventDetails(new EventRow(e.getEventId(), lanId, e.getRequestTimestamp(), start(e.getRequestMessage()),
+        return new EventDetails(new EventRow(e.getEventId(), lanId, e.getRequestTimestamp(), promptStart(e.getRequestMessage()),
                 domainId, !succeeded, millis(e.getRequestTimestamp(), e.getResponseTimestamp())), List.of(gui, ai, data));
     }
 
@@ -162,24 +154,23 @@ public class EventLogService {
     @SuppressWarnings("unchecked")
     private static List<Raw> rows(Query query) {
         return ((List<Object[]>) query.getResultList()).stream().map(r -> {
-            LocalDateTime requested = time(r[2]);
-            return new Raw(new EventRow(number(r[0]), (String) r[1], requested, (String) r[3], number(r[4]),
-                    !isData((String) r[5]), millis(requested, time(r[6]))),
-                    millis(time(r[7]), time(r[8])), millis(time(r[9]), time(r[10])));
+            LocalDateTime requested = toLocalDateTime(r[2]);
+            return new Raw(new EventRow(toLong(r[0]), (String) r[1], requested, (String) r[3], toLong(r[4]),
+                    !isDataTable((String) r[5]), millis(requested, toLocalDateTime(r[6]))),
+                    millis(toLocalDateTime(r[7]), toLocalDateTime(r[8])), millis(toLocalDateTime(r[9]), toLocalDateTime(r[10])));
         }).toList();
     }
 
-    /** Oracle returns NUMBER as BigDecimal, H2 as Long. */
-    private static Long number(Object value) {
+    private static Long toLong(Object value) {
         return value == null ? null : ((Number) value).longValue();
     }
 
-    private static LocalDateTime time(Object value) {
+    private static LocalDateTime toLocalDateTime(Object value) {
         return value == null ? null : value instanceof Timestamp t ? t.toLocalDateTime()
                 : LocalDateTime.from((TemporalAccessor) value);
     }
 
-    private static boolean isData(String response) {
+    private static boolean isDataTable(String response) {
         return response != null && (response.startsWith("{") || response.startsWith("["));
     }
 
@@ -187,7 +178,7 @@ public class EventLogService {
         return from == null || to == null ? null : MILLIS.between(from, to);
     }
 
-    private static String start(String prompt) {
+    private static String promptStart(String prompt) {
         return prompt == null ? null : prompt.substring(0, Math.min(30, prompt.length()));
     }
 
@@ -202,7 +193,6 @@ public class EventLogService {
         return new Bucket(key, events.size(), failures, pct, p95(events, r -> r.row().durationMs()));
     }
 
-    /** 95th percentile (nearest rank) of the measured durations, 0 when nothing was measured. */
     static <T> long p95(List<T> events, Function<T, Long> duration) {
         List<Long> sorted = events.stream().map(duration).filter(Objects::nonNull).sorted(Comparator.naturalOrder()).toList();
         return sorted.isEmpty() ? 0 : sorted.get((int) Math.ceil(sorted.size() * 0.95) - 1);
@@ -218,7 +208,6 @@ public class EventLogService {
         return map;
     }
 
-    /** Executed SQL plus the returned table (KdbResponse JSON or a plain list of rows), cut to MAX_DETAIL_ROWS. */
     private Map<String, Object> dataDetails(String executedSql, String response) {
         Map<String, Object> map = details("sql", executedSql);
         try {

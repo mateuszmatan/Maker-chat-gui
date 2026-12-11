@@ -42,7 +42,6 @@ version = findProperty('artifactVersion') ?: '1.0.0-SNAPSHOT'
 sourceCompatibility = VERSION_17
 
 
-// -PoutsideBbh: public repositories and the stand-ins from src/outsideBbh instead of the BBH-only libraries
 def outsideBbh = rootProject.ext.outsideBbh
 
 repositories {
@@ -106,7 +105,6 @@ dependencies {
     annotationProcessor "org.projectlombok:lombok:${lombokVer}"
 
     if (outsideBbh) {
-        // the BBH libraries bring these along; H2 replaces the Oracle audit database of the "outside" profile
         implementation "org.jetbrains:annotations:${jetbrainsAnnotationsVer}"
         runtimeOnly "com.h2database:h2:${h2Ver}"
     } else {
@@ -118,9 +116,7 @@ dependencies {
         implementation("com.bbh:bbh-oauth-client:${bbhOauthVer}")
         implementation 'com.bbh.bbhlaunch:bbh-launch-web-app:3.4.0'
         implementation "com.bbh.ta.platform:auth2-wrapper:${auth2WrapperVer}"
-        // Splunk
         implementation "com.bbh.ta.platform:splunk-monitoring:${taPlatformVersion}"
-        // DLP
         implementation "com.bbh.itss.makerchat:makerchat-dlp:${dlpVersion}"
     }
     implementation 'org.springframework.security:spring-security-oauth2-client'
@@ -154,7 +150,6 @@ dependencies {
 
     implementation("org.apache.poi:poi-ooxml:5.5.1")
 
-    // OpenAPI document (/v3/api-docs) and Swagger UI (/swagger-ui.html)
     implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springdocVer}"
 
     implementation('org.apache.activemq:activemq-client') {

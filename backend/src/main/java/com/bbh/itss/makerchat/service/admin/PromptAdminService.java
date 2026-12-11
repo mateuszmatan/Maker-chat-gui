@@ -21,14 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * Prompt versioning per domain. A prompt is the SYSTEM_PROMPT_TEMPLATE of a DIM_CONFIGURATION_LIST row;
- * the active one is the row DIM_DOMAIN_REGISTRY.ACTIVE_CONFIG_VERSION points at, so there is exactly one per domain.
- */
 @Service
 @RequiredArgsConstructor
 public class PromptAdminService {
-
     private final ConfigRepository configRepository;
     private final DomainRegistryRepository domainRepository;
     private final BackendProperties backends;
@@ -45,14 +40,12 @@ public class PromptAdminService {
                 .map(c -> toDto(c, active)).toList();
     }
 
-    /** The prompt the backend services must use for the domain; empty when the domain has none yet. */
     public Optional<String> activePrompt(Long domainId) {
         return Optional.ofNullable(domainId).map(domainRepository::findByDomainId)
                 .flatMap(d -> configRepository.findByDomainIdAndConfigVersion(domainId, d.getActiveConfigVersion()))
                 .map(Config::getSystemPromptTemplate).filter(StringUtils::hasText);
     }
 
-    /** Every new prompt is a new version; the ontology files of the latest version are carried over. */
     @Transactional
     public PromptVersion add(Long domainId, PromptRequest request) {
         DomainRegistry domain = domain(domainId);

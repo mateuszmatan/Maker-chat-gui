@@ -21,14 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * Users with their permissions (DIM_USER_PROFILE) and the AdminLite role to configuration mapping
- * (DIM_ROLE_PERMISSION_CONFIG_LOOKUP). A disabled user keeps the row and gets the "disabled" permission.
- */
 @Service
 @RequiredArgsConstructor
 public class UserAdminService {
-
     private final UserRepository userRepository;
     private final RoleConfigRepository roleRepository;
     private final AccessService accessService;
@@ -37,7 +32,6 @@ public class UserAdminService {
         return userRepository.findAll().stream().map(UserAdminService::toDto).toList();
     }
 
-    /** Creates the user when id is null, otherwise updates it. */
     @Transactional
     public UserInfo saveUser(Long id, UserRequest request) {
         String lanId = request.lanId().trim().toUpperCase(Locale.ROOT);

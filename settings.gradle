@@ -1,9 +1,6 @@
 pluginManagement {
-    // -PoutsideBbh (or outsideBbh=true in ~/.gradle/gradle.properties) builds without access to the BBH network:
-    // public repositories and local stand-ins for the BBH-only libraries. See docs/SETUP.md.
     def outsideBbh = providers.gradleProperty('outsideBbh').map { it != 'false' }.getOrElse(false)
     if (outsideBbh) {
-        // gradle.properties points at the BBH proxy: outside use HTTP(S)_PROXY when it is set, otherwise connect directly
         ['http', 'https'].each { scheme ->
             def proxy = System.getenv("${scheme.toUpperCase()}_PROXY") ?: System.getenv("${scheme}_proxy")
             def uri = proxy ? URI.create(proxy) : null

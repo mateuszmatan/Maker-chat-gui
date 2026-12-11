@@ -6,7 +6,6 @@ import java.util.List;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
-/** Stand-in for the BBH makerchat-dlp library, used only by builds outside the BBH network (-PoutsideBbh). */
 @Getter
 @RequiredArgsConstructor
 public class DlpEngine {
