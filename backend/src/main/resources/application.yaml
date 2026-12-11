@@ -1,0 +1,63 @@
+spring:
+  config:
+    import: optional:file:.env[.properties]
+
+server:
+  port: 8080
+
+app:
+  name: makerchat
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include:
+          - health
+          - info
+  endpoint:
+    info:
+      build:
+        enabled: true  
+
+azure:
+  openai:
+    endpoint: https://bbh-azure-openai-endpoint.openai.azure.com/
+    key: makerchat-azure-api-key
+    deployment: makerchat-deployment-name
+
+serviceApi:
+  baseUrl: http://maker-chat-service:80
+  endpoint:
+    querySparql: /api/query
+    querySensitiveData: /api/query/sensitive
+    getOntologyFiles: /api/ontology/files
+  retry:
+    maxRetries: 20
+    delayMS: 15000
+
+cors:
+  allowedOrigins: "*"
+
+splunkConfig:
+  port: 2334
+  flavor: datadog
+  pollingFrequency: 20
+  step: 1
+  appName: ${app.name}
+  env: ${profile}
+
+
+apigee:
+  client:
+    url: https://${profile}internalapi.bbh.com/services/userprodservices
+
+ontology:
+  files:
+    fallbackDir: /tmp
+    # TODO replace domain,subdomain and version automatically with the DB value once DB is ready
+    aiDomainOntology: aiden-domain-subdomain-ontology-version.json
+
+war:
+  data-table:
+    messages-max-count: 50

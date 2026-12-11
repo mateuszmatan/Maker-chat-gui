@@ -1,0 +1,24 @@
+domain: FundAccounting
+dbLookupsRefreshMinutes: 60
+
+decisionOrder:
+  - REJECT
+  - TOKENIZE_AND_MASK
+  - GO_AND_PROCESS
+
+dbLookups:
+  - name: TARGET_SOURCE_LOOKUP
+    entityType: TARGET_SOURCE
+    action: TOKENIZE_AND_MASK
+    connection: h2
+    query: >
+      SELECT DISTINCT target_source
+      FROM fa_target_sources
+      WHERE target_source IS NOT NULL
+    match:
+      mode: SUBSTRING_ANY_TOKEN
+      minTokenLength: 2
+      delimitersRegex: "\\s+"
+      normalize: LOWER
+    paging:
+      enabled: false     

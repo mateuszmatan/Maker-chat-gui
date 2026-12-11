@@ -1,0 +1,86 @@
+spring:
+  config:
+    import: optional:file:.env[.properties]
+
+server:
+  port: 8080
+
+profile: local
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include:
+          - health
+          - info
+  endpoint:
+    info:
+      build:
+        enabled: true
+
+api:
+  fund-accounting:
+    domainId: 1
+  kdb-service:
+    baseUrl: http://localhost:8082
+    endpoint:
+      querySql: /api/kdb/query
+  idf-service:
+    baseUrl: http://localhost:8081
+    endpoint:
+      querySparql: /api/query
+      querySensitiveData: /api/query/sensitive
+      getOntologyFiles: /api/ontology/files
+    retry:
+      maxRetries: 20
+      delayMS: 15000
+  ai-lab:
+    url: https://genai-execution-service-sy-shra-aiplatform-e.apps.ocpq.testbbh.com/api/v1/invoke-api
+    token: 06c2395d3a5a31abadcb3b34d14ada9339aaa69ca1af88d13d7c7f25b4bed079
+
+
+auth2:
+  noAuth: true
+  maxParameterCount: 12_000
+  authService:
+    url: http://localhost:8088/AuthServicesV2/services/AuthServices?wsdl
+  properties:
+    productId: MAKRCHAT
+    userProfile:
+      employeeId: BS58814
+      webId: BS58814
+      productPermissions:
+        - admin
+        - reader
+        - writer
+apigee:
+  client:
+    id: ERTANLqH26zZ9vs97nP0OutG1uW4FGrC
+    secret: '9uW8JUJn2mJ0aivo:'
+    environment: ${profile}
+
+db:
+  audit:
+    url: jdbc:oracle:thin:@//xdb40-scan.testbbh.com:2484/serv_df_t
+    driverClassName: oracle.jdbc.OracleDriver
+    username: MCHATAPPUSR
+    timeZone: America/New_York
+    defaultSchema: MCHATAPP
+    showSql: false
+
+ois:
+  securityPassword: ${OIS_SECURITY_PWD}
+  fallBackStorePath: /tmp/ois/passwordFallBackStore.json
+  certificate.certificateDirectory: /tmp/ois
+  entries:
+    auditPassword:
+      regionApiUrl: qcoisapi.bbh.com
+      apiKey: rfizqT1bDyd7Rd81r3B2q59af/gcRHAY0o721Gg+fVI=
+      certName: MakerChat_Test.p12
+      base64Certificate: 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
+      encryptedCertPassword: ${OIS_ENCRYPTED_CERT_PWD}
+
+splunkConfig:
+  host: njsplapps.bbh.com
+

@@ -1,0 +1,103 @@
+package com.bbh.itss.makerchat.service.api.kdb;
+
+import static com.bbh.itss.makerchat.utils.ErrorMessages.abbreviate;
+import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
+
+import com.bbh.itss.makerchat.monitoring.splunk.LogData;
+import com.bbh.itss.makerchat.service.api.kdb.dto.KdbResponse;
+import com.bbh.itss.makerchat.service.exception.KdbQueryException;
+import com.bbh.itss.makerchat.service.exception.ServiceUnavailableException;
+import com.bbh.ta.platform.monitoring.splunk.SplunkEntry;
+import com.bbh.ta.platform.monitoring.splunk.SplunkLogger;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.stereotype.Service;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
+
+@Slf4j
+@Service
+public class KDBSqlService {
+
+    @Autowired
+    @Qualifier("webClient")
+    private WebClient webClient;
+
+    @Autowired
+    private SplunkLogger splunkLogger;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Value("${api.kdb-service.baseUrl}")
+    private String baseUrl;
+
+    @Value("${api.kdb-service.endpoint.querySql}")
+    private String querySqlUri;
+
+
+    public KdbResponse querySql(String sql) {
+        splunkLogger.it(SplunkEntry.take(new LogData()
+                .setMessage(String.format("Received SQL: %s", sql))));
+
+        return webClient.post()
+                .uri(baseUrl + querySqlUri)
+                .contentType(APPLICATION_JSON)
+                .bodyValue(sql)
+                .retrieve()
+                .onStatus(
+                        status -> status.value() == SERVICE_UNAVAILABLE.value(),
+                        response -> response.bodyToMono(String.class)
+                                .defaultIfEmpty("")
+                                .flatMap(body -> Mono.error(new ServiceUnavailableException(unavailableMessage(body))))
+                )
+                .onStatus(
+                        HttpStatusCode::isError,
+                        response -> response.bodyToMono(String.class)
+                                .defaultIfEmpty("")
+                                .onErrorReturn("")
+                                .flatMap(body -> {
+                                    int status = response.statusCode().value();
+                                    KdbResponse parsed = parseErrorBody(body);
+                                    String error = describeError(status, body, parsed);
+                                    String kdbSql = parsed != null ? parsed.getExecutedKdbSql() : null;
+                                    log.error("KDB service returned {} for SQL [{}]: {}", status, sql, error);
+                                    return Mono.error(new KdbQueryException(sql, kdbSql, error, status));
+                                })
+                )
+                .bodyToMono(KdbResponse.class)
+                .block();
+
+    }
+
+    private static String unavailableMessage(String body) {
+        String detail = abbreviate(body);
+        return "KDB service is temporarily unavailable (HTTP 503)" + (detail.isEmpty() ? "" : ": " + detail);
+    }
+
+    /** The KDB service answers errors with a KdbResponse JSON; anything else (proxy / HTML page) is handled too. */
+    private KdbResponse parseErrorBody(String body) {
+        if (body == null || body.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(body, KdbResponse.class);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static String describeError(int status, String body, KdbResponse parsed) {
+        if (parsed != null && parsed.getError() != null && !parsed.getError().isBlank()) {
+            return parsed.getError();
+        }
+        String raw = abbreviate(body);
+        return "KDB service returned HTTP " + status + (raw.isEmpty() ? "" : ": " + raw);
+    }
+
+}
