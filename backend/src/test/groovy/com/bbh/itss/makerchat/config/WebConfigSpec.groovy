@@ -2,9 +2,11 @@ package com.bbh.itss.makerchat.config
 
 import jakarta.servlet.ServletContext
 import org.springframework.context.ApplicationContext
+import org.springframework.context.support.StaticApplicationContext
 import org.springframework.web.servlet.config.annotation.CorsRegistration
 import org.springframework.web.servlet.config.annotation.CorsRegistry
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry
+import org.springframework.web.servlet.config.annotation.ViewControllerRegistry
 import spock.lang.Specification
 
 class WebConfigSpec extends Specification {
@@ -27,6 +29,18 @@ class WebConfigSpec extends Specification {
 
     }
 
+
+    void "single page application routes are forwarded to the index page"() {
+        given:
+        def registry = new ViewControllerRegistry(new StaticApplicationContext())
+
+        when:
+        new WebConfig().addViewControllers(registry)
+
+        then:
+        registry.buildHandlerMapping().urlMap.keySet() == ["/chat", "/result", "/gpm", "/admin"] as Set
+        registry.buildHandlerMapping().urlMap.values()*.viewName.unique() == ["forward:/index.html"]
+    }
 
     void "resource handlers should be configured as expected"() {
         given:

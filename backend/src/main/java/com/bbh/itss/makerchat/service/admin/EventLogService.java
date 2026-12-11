@@ -121,12 +121,14 @@ public class EventLogService {
                 details("metadata", metadata, "prompt", e.getRequestMessage()));
 
         Stage ai = new Stage("ai", "AI Lab", sqlGenerated ? "SUCCESS" : llm == null ? "FAILED" : "REJECTED",
-                e.getRequestToLLMTimestamp(), millis(e.getRequestToLLMTimestamp(), e.getResponseFromLLMTimestamp()),
+                e.getRequestToLLMTimestamp(), millis(e.getRequestToLLMTimestamp(),
+                        endOfStage(e.getResponseFromLLMTimestamp(), !sqlGenerated, e.getResponseTimestamp())),
                 sqlGenerated ? null : response, details("sql", llm));
 
         String backend = Objects.toString(backends.labelFor(domainId), "Data service");
         Stage data = new Stage("backend", backend, !sqlGenerated ? "SKIPPED" : succeeded ? "SUCCESS" : "FAILED",
-                e.getSqlExecutionTimestamp(), millis(e.getSqlExecutionTimestamp(), e.getSqlResponseTimestamp()),
+                e.getSqlExecutionTimestamp(), millis(e.getSqlExecutionTimestamp(),
+                        endOfStage(e.getSqlResponseTimestamp(), !succeeded, e.getResponseTimestamp())),
                 sqlGenerated && !succeeded ? response : null,
                 sqlGenerated ? dataDetails(Objects.toString(e.getSqlExecuted(), llm), succeeded ? response : null) : Map.of());
 
@@ -172,6 +174,10 @@ public class EventLogService {
 
     private static boolean isDataTable(String response) {
         return response != null && (response.startsWith("{") || response.startsWith("["));
+    }
+
+    private static LocalDateTime endOfStage(LocalDateTime recordedEnd, boolean stageFailed, LocalDateTime finalResponse) {
+        return recordedEnd == null && stageFailed ? finalResponse : recordedEnd;
     }
 
     private static Long millis(LocalDateTime from, LocalDateTime to) {

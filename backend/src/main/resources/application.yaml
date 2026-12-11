@@ -63,6 +63,7 @@ war:
     messages-max-count: 50
 
 api:
+  data-service-timeout: 120s
   backends:
     kdb:
       label: KDB

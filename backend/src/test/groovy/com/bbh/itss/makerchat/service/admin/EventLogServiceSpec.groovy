@@ -166,6 +166,27 @@ class EventLogServiceSpec extends Specification {
         d.stages()[2].durationMs() == null
     }
 
+    def "details - a failed stage without a recorded end is timed up to the final response"() {
+        given:
+        def fx = em.createQuery("select g from ChatGroup g where g.groupName = 'fx'", ChatGroup).singleResult
+        def bob = em.createQuery("select u from UserProfile u where u.userLanId = 'B222'", UserProfile).singleResult
+        def dataFailureId = save(new Event(userId: bob.userId, chatGroup: fx, requestTimestamp: today,
+                requestMessage: "Volume by desk", requestToLLMTimestamp: today.plusSeconds(1),
+                responseFromLLM: "SELECT x FROM y", responseFromLLMTimestamp: today.plusSeconds(2),
+                sqlExecutionTimestamp: today.plusSeconds(2), responseTimestamp: today.plusSeconds(7),
+                responseMessage: "kdb error: type"))
+        def aiFailureId = save(new Event(userId: bob.userId, chatGroup: fx, requestTimestamp: today,
+                requestMessage: "Volume by month", requestToLLMTimestamp: today.plusSeconds(1),
+                responseTimestamp: today.plusSeconds(4), responseMessage: "AI Lab is unavailable"))
+        em.flush()
+        em.clear()
+
+        expect:
+        service.details(dataFailureId).stages()*.durationMs() == [1000, 1000, 5000]
+        service.details(aiFailureId).stages()*.status() == ["SUCCESS", "FAILED", "SKIPPED"]
+        service.details(aiFailureId).stages()*.durationMs() == [1000, 3000, null]
+    }
+
     def "details - an LLM rejection stops the pipeline at AI Lab"() {
         when:
         def d = service.details(rejectedId)

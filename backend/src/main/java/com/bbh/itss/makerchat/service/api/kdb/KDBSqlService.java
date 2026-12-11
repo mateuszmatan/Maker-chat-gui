@@ -11,6 +11,7 @@ import com.bbh.itss.makerchat.service.exception.ServiceUnavailableException;
 import com.bbh.ta.platform.monitoring.splunk.SplunkEntry;
 import com.bbh.ta.platform.monitoring.splunk.SplunkLogger;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Duration;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +41,9 @@ public class KDBSqlService {
 
     @Value("${api.kdb-service.endpoint.querySql}")
     private String querySqlUri;
+
+    @Value("${api.data-service-timeout:120s}")
+    private Duration dataServiceTimeout;
 
 
     public KdbResponse querySql(String sql) {
@@ -77,6 +81,8 @@ public class KDBSqlService {
                                 })
                 )
                 .bodyToMono(KdbResponse.class)
+                .timeout(dataServiceTimeout, Mono.error(() -> new ServiceUnavailableException(
+                        "The data service did not answer within " + dataServiceTimeout.toSeconds() + " seconds")))
                 .block();
 
     }
