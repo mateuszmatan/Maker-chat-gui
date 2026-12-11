@@ -119,6 +119,9 @@
                 "./node_modules/bootstrap/dist/css/bootstrap.min.css",
                 "local-v6/theme.css",
                 "src/styles.css"
+              ],
+              "codeCoverageExclude": [
+                "local-v6/**"
               ]
             }
           }

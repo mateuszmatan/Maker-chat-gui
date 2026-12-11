@@ -1,35 +1,76 @@
-import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
-import { By } from '@angular/platform-browser';
+import {provideHttpClient} from '@angular/common/http';
+import {provideHttpClientTesting} from '@angular/common/http/testing';
+import {NO_ERRORS_SCHEMA} from '@angular/core';
+import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {provideRouter, RouterOutlet} from '@angular/router';
+import {provideAngularSvgIcon} from 'angular-svg-icon';
+import {BehaviorSubject, of} from 'rxjs';
+import {AppComponent} from './app.component';
+import {Access} from './model/admin-model';
+import {UserInfo} from './model/chat-history-model';
+import {AccessService} from './services/access.service';
+import {UserService} from './services/user-service';
 
-import { AppComponent } from './app.component';
+describe('AppComponent', () => {
+    let fixture: ComponentFixture<AppComponent>;
+    const userData$ = new BehaviorSubject<UserInfo>({name: '#BLANK', domains: []});
 
-describe('AppComponent (standalone)', () => {
-    beforeEach(async () => {
-        await TestBed.configureTestingModule({
-            imports: [AppComponent],
-            providers: [provideRouter([])]
-        }).compileComponents();
+    const render = (access: Access): HTMLElement => {
+        TestBed.configureTestingModule({
+            providers: [
+                provideRouter([]),
+                provideHttpClient(),
+                provideHttpClientTesting(),
+                provideAngularSvgIcon(),
+                {provide: AccessService, useValue: {access$: of(access)}},
+                {provide: UserService, useValue: {userData$}},
+            ],
+        }).overrideComponent(AppComponent, {set: {imports: [RouterOutlet], schemas: [NO_ERRORS_SCHEMA]}});
+        fixture = TestBed.createComponent(AppComponent);
+        fixture.detectChanges();
+        return fixture.nativeElement;
+    };
+
+    const pageTitles = (page: HTMLElement): string[] =>
+        ((page.querySelector('v6-navigation') as unknown as { pages: { title: string }[] } | null)?.pages ?? [])
+            .map(navigationPage => navigationPage.title);
+
+    it('shows the chat without navigation tabs to a user without further permissions', () => {
+        const page = render({lanId: 'A1', admin: false, gpm: false, disabled: false});
+
+        expect(page.querySelector('v6-navigation')).toBeNull();
+        expect(page.querySelector('router-outlet')).not.toBeNull();
     });
 
-    it('should create the app and render header with logo', () => {
-        const fixture = TestBed.createComponent(AppComponent);
-        const app = fixture.componentInstance;
-        expect(app).toBeTruthy();
+    it('offers the GPM tab to a GPM user', () => {
+        const page = render({lanId: 'A1', admin: false, gpm: true, disabled: false});
 
-        fixture.detectChanges();
-        const header = fixture.debugElement.query(By.css('.app-header'));
-        const logo = fixture.debugElement.query(By.css('.app-logo'));
-        const brand = fixture.debugElement.query(By.css('.brand'));
-        expect(header).toBeTruthy();
-        expect(logo).toBeTruthy();
-        expect(brand.nativeElement.textContent).toContain('MakerChat');
+        expect(pageTitles(page)).toEqual(['Chat', 'GPM']);
     });
 
-    it('should render a router-outlet', () => {
-        const fixture = TestBed.createComponent(AppComponent);
+    it('offers separate GPM and Admin tabs to an administrator', () => {
+        const page = render({lanId: 'A1', admin: true, gpm: true, disabled: false});
+
+        expect(pageTitles(page)).toEqual(['Chat', 'GPM', 'Admin']);
+    });
+
+    it('passes the application and user name to the common header', () => {
+        const page = render({lanId: 'A1', admin: false, gpm: false, disabled: false});
+        const header = page.querySelector('v6-common-header') as unknown as { hubName: string; userName: string };
+
+        expect(header.hubName).toBe('AIden');
+        expect(header.userName).toBe('');
+
+        userData$.next({name: 'ANN', domains: []});
         fixture.detectChanges();
-        const outlet = fixture.debugElement.query(By.css('router-outlet'));
-        expect(outlet).toBeTruthy();
+
+        expect(header.userName).toBe('ANN');
+    });
+
+    it('replaces the pages with a notice for a disabled user', () => {
+        const page = render({lanId: 'A1', admin: false, gpm: false, disabled: true});
+
+        expect(page.querySelector('router-outlet')).toBeNull();
+        expect(page.querySelector('.alert')?.textContent).toContain('has been disabled');
     });
 });

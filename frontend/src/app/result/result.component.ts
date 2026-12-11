@@ -17,24 +17,19 @@ type RowWithIdx = { values: any[]; idx: number };
 export class ResultComponent implements OnChanges {
   @Input() result?: DataTable;
 
-  /** Optional: control filename base for CSV/XLSX (no extension). */
   @Input() csvFilename = 'export';
 
-  /** Optional: delimiter for CSV. */
   @Input() csvDelimiter: ',' | ';' = ',';
 
   @Input({required: true}) eventId: number = 0
 
-  // Sorting state
   sortedRows: RowWithIdx[] = [];
   sortCol = -1;
   sortDir: SortDir = 'asc';
 
-  // Bottom menu state
   menuOpen = false;
   menuId = `menu-${crypto.randomUUID()}`;
 
-  // Export state
   isExporting = false;
 
   constructor(private exportService: ExportService, private notificationService: NotificationService) {}
@@ -52,7 +47,6 @@ export class ResultComponent implements OnChanges {
 
   private resetSort(): void {
     const baseRows = this.result?.rows ?? [];
-    // Keep original index for stable sorting
     this.sortedRows = baseRows.map((r, i) => ({ values: [...r], idx: i }));
     this.sortCol = -1;
     this.sortDir = 'asc';
@@ -72,47 +66,43 @@ export class ResultComponent implements OnChanges {
 
   private applySort(): void {
     const col = this.sortCol;
-    if (col < 0) return; // no-op if no column selected
+    if (col < 0) return;
     const dir = this.sortDir === 'asc' ? 1 : -1;
 
     this.sortedRows.sort((a, b) => {
       const r = this.compare(a.values[col], b.values[col]);
       if (r !== 0) return r * dir;
-      // Stable: fallback to original index
       return a.idx - b.idx;
     });
   }
 
-  private compare(a: any, b: any): number {
-    // null/undefined last
+  private compare(a: unknown, b: unknown): number {
     if (a == null && b == null) return 0;
     if (a == null) return 1;
     if (b == null) return -1;
 
-    // Numbers (accept "1,234.56")
-    const an = typeof a === 'number' ? a : parseFloat(String(a).replace(/,/g, ''));
-    const bn = typeof b === 'number' ? b : parseFloat(String(b).replace(/,/g, ''));
-    const aNum = !Number.isNaN(an);
-    const bNum = !Number.isNaN(bn);
-    if (aNum && bNum) return an - bn;
+    const an = this.numberOf(a);
+    const bn = this.numberOf(b);
+    if (!Number.isNaN(an) && !Number.isNaN(bn)) return an - bn;
 
-    // Dates
     const ad = Date.parse(String(a));
     const bd = Date.parse(String(b));
-    const aDate = !Number.isNaN(ad);
-    const bDate = !Number.isNaN(bd);
-    if (aDate && bDate) return ad - bd;
+    if (!Number.isNaN(ad) && !Number.isNaN(bd)) return ad - bd;
 
-    // Strings (case-insensitive, natural)
     return String(a).localeCompare(String(b), undefined, {
       sensitivity: 'base',
       numeric: true
     });
   }
 
+  private numberOf(value: unknown): number {
+    if (typeof value === 'number') return value;
+    const withoutThousandsSeparators = String(value).replace(/,/g, '').trim();
+    return withoutThousandsSeparators === '' ? NaN : Number(withoutThousandsSeparators);
+  }
+
   trackByIdx = (_: number, row: RowWithIdx) => row.idx;
 
-  // ---- Bottom menu actions ----
   toggleMenu(ev: MouseEvent): void {
     ev.stopPropagation();
     this.menuOpen = !this.menuOpen;
@@ -127,21 +117,15 @@ export class ResultComponent implements OnChanges {
     if (this.menuOpen) this.closeMenu();
   }
 
-  // CSV menu action
   onExportCsvClicked(): void {
     this.exportCsv();
     this.closeMenu();
   }
 
-  // XLSX menu action
   onExportXlsxClicked(): void {
     this.exportXlsx();
     this.closeMenu();
   }
-
-  // ------------------------
-  // CSV export via ExportService
-  // ------------------------
 
   private exportCsv(): void {
     if (!this.hasData || !this.result) return;
@@ -151,7 +135,6 @@ export class ResultComponent implements OnChanges {
     this.exportService.exportCsv(this.eventId).subscribe({
       next: (res) => {
         const blob = res.body!;
-        // Try to extract filename from headers; fallback to base + timestamp
         const cd = res.headers.get('Content-Disposition') || '';
         const match = /filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i.exec(cd);
         const fallback = `${this.safeFileBase(this.csvFilename)}-${this.timeStamp()}.csv`;
@@ -170,7 +153,6 @@ export class ResultComponent implements OnChanges {
       },
       error: (err) => {
         console.error('CSV export failed', err);
-        // reset the flag, otherwise the loader overlay stays on screen and the UI looks frozen
         this.isExporting = false;
         this.notificationService.notifyError('CSV export failed', 'Could not export the data. Please try again.');
       },
@@ -180,12 +162,6 @@ export class ResultComponent implements OnChanges {
     });
   }
 
-
-
-  // ------------------------
-  // XLSX export via ExportService
-  // ------------------------
-
   private exportXlsx(): void {
     if (!this.hasData || !this.result) return;
 
@@ -194,7 +170,6 @@ export class ResultComponent implements OnChanges {
     this.exportService.exportXlsx(this.eventId).subscribe({
       next: (res) => {
         const blob = res.body!;
-        // Try to extract filename from headers; fallback to base + timestamp
         const cd = res.headers.get('Content-Disposition') || '';
         const match = /filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i.exec(cd);
         const fallback = `${this.safeFileBase(this.csvFilename)}-${this.timeStamp()}.xlsx`;
@@ -213,7 +188,6 @@ export class ResultComponent implements OnChanges {
       },
       error: (err) => {
         console.error('XLSX export failed', err);
-        // reset the flag, otherwise the loader overlay stays on screen and the UI looks frozen
         this.isExporting = false;
         this.notificationService.notifyError('XLSX export failed', 'Could not export the data. Please try again.');
       },
@@ -222,10 +196,6 @@ export class ResultComponent implements OnChanges {
       }
     });
   }
-
-  // ------------------------
-  // Shared helpers
-  // ------------------------
 
   private timeStamp(): string {
     const d = new Date();
@@ -243,5 +213,4 @@ export class ResultComponent implements OnChanges {
     while (s.endsWith("_")) s = s.slice(0, -1);
     return s || "export";
   }
-   
 }

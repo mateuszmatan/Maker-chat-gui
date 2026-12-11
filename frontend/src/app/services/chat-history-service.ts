@@ -42,7 +42,7 @@ export class ChatHistoryService {
 
         this.httpClient.get<Page<ChatGroupDto>>("/api/chat-history/all", {params}).subscribe({
             next: (data) => {
-                if (data.content.length > PAGE_SIZE) this.isMoreChatsButtonDisabled = false;
+                this.isMoreChatsButtonDisabled = data.content.length < PAGE_SIZE;
                 const actualHistory = this.chatHistory$.getValue();
                 actualHistory.push(...data.content);
                 this.chatHistory$.next(actualHistory);
