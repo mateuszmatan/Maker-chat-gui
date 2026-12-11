@@ -104,7 +104,7 @@ final class EventPath {
     }
 
     static Long millis(LocalDateTime from, LocalDateTime to) {
-        return from == null || to == null ? null : MILLIS.between(from, to);
+        return from == null || to == null ? null : MILLIS.between(from.truncatedTo(MILLIS), to.truncatedTo(MILLIS));
     }
 
     private static Stage stage(String key, String name, List<Hop> hops) {

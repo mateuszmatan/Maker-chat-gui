@@ -9,6 +9,7 @@ import com.bbh.ta.platform.monitoring.splunk.SplunkLogger;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.util.Optional;
 
@@ -48,6 +49,7 @@ public class UserService {
                     try {
                         UserProfile newUser = new UserProfile();
                         newUser.setUserLanId(userWebId);
+                        newUser.setUserName(StringUtils.hasText(currentUser.getName()) ? currentUser.getName() : userWebId);
                         newUser.setCreatedBy(SYSTEM_USER);
                         //newUser.setPermissionList(String.join(",", currentUser.getProductPermissions()));
                         newUser.setPermissionList("read");

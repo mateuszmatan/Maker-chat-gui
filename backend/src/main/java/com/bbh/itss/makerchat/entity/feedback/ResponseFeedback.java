@@ -27,7 +27,7 @@ public class ResponseFeedback {
     @GeneratedValue(strategy = IDENTITY)
     @Column(name = "FEEDBACK_ID")
     private Long feedbackId;
-    @Column(name = "EVENT_ID", nullable = false)
+    @Column(name = "EVENT_ID", nullable = false, unique = true)
     private Long eventId;
     @Column(name = "IS_POSITIVE", nullable = false)
     private Integer isPositive;

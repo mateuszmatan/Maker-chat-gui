@@ -4,6 +4,7 @@ import com.bbh.itss.makerchat.entity.user.UserProfile
 import com.bbh.itss.makerchat.repository.UserRepository
 import com.bbh.securityrequest.validatesession.UserProfileImpl
 import spock.lang.Specification
+import spock.lang.Unroll
 
 class UserServiceSpec extends Specification {
 
@@ -44,5 +45,29 @@ class UserServiceSpec extends Specification {
         then:
         result == savedUser
         1 * userRepository.save(_ as UserProfile) >> savedUser
+    }
+
+    @Unroll
+    def "findOrCreateChatUser - a new profile of a sign-on named '#signOnName' is named '#storedName'"() {
+        given:
+        securityService.getCurrentUser() >> Mock(com.bbh.securityrequest.validatesession.UserProfile) {
+            getWebId() >> 'T100001'
+            getName() >> signOnName
+        }
+        userRepository.findByUserLanId('T100001') >> Optional.empty()
+
+        when:
+        userService.findOrCreateUserProfile()
+
+        then:
+        1 * userRepository.save({ UserProfile created ->
+            created.userLanId == 'T100001' && created.userName == storedName && created.permissionList == 'read'
+        }) >> new UserProfile(userId: 7L)
+
+        where:
+        signOnName     || storedName
+        'Fund analyst' || 'Fund analyst'
+        null           || 'T100001'
+        '  '           || 'T100001'
     }
 }

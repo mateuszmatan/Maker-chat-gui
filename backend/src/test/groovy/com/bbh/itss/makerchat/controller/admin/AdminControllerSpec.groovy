@@ -13,6 +13,7 @@ import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.web.server.ResponseStatusException
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry
+import org.springframework.web.util.ServletRequestPathUtils
 import spock.lang.Specification
 import spock.lang.Unroll
 
@@ -83,38 +84,37 @@ class AdminControllerSpec extends Specification {
     def "access rules - #path with admin=#isAdmin gpm=#isGpm disabled=#isDisabled is allowed=#allowed"() {
         given:
         accessService.current() >> new Access("A1", isAdmin, isGpm, isDisabled)
-        def config = new AccessConfig(accessService)
-        def request = new MockHttpServletRequest(servletPath: path)
+        def registry = new InterceptorRegistry()
+        new AccessConfig(accessService).addInterceptors(registry)
+        def request = new MockHttpServletRequest("GET", path)
+        ServletRequestPathUtils.parseAndCache(request)
 
         when:
         def result = null
         try {
-            result = config.preHandle(request, new MockHttpServletResponse(), new Object())
-        } catch (ResponseStatusException e) {
-            result = e.statusCode.value() != 403
+            result = registry.interceptors.findAll { it.matches(request) }
+                    .every { it.interceptor.preHandle(request, new MockHttpServletResponse(), new Object()) }
+        } catch (ResponseStatusException refused) {
+            result = !(refused.statusCode.value() == 403 && refused.reason == "User A1 has no access to " + path)
         }
 
         then:
         result == allowed
 
         where:
-        path                 | isAdmin | isGpm | isDisabled || allowed
-        "/api/admin/users"   | true    | true  | false      || true
-        "/api/admin/users"   | false   | true  | false      || false
-        "/api/gpm/events"    | false   | true  | false      || true
-        "/api/gpm/events"    | false   | false | false      || false
-        "/api/chat"          | false   | false | false      || true
-        "/api/chat"          | false   | false | true       || false
-    }
-
-    def "access rules are registered for the admin, gpm and chat paths"() {
-        given:
-        def registry = new InterceptorRegistry()
-
-        when:
-        new AccessConfig(accessService).addInterceptors(registry)
-
-        then:
-        registry.registrations.size() == 1
+        path                    | isAdmin | isGpm | isDisabled || allowed
+        "/api/admin/users"      | true    | true  | false      || true
+        "/api/admin/users"      | false   | true  | false      || false
+        "/api/admin"            | false   | true  | false      || false
+        "/api/gpm/events"       | false   | true  | false      || true
+        "/api/gpm/events/7"     | false   | false | false      || false
+        "/api/chat"             | false   | false | false      || true
+        "/api/chat"             | false   | false | true       || false
+        "/api/chat-history/all" | false   | false | true       || false
+        "/api/export/csv/7"     | false   | false | true       || false
+        "/api/feedback"         | false   | false | true       || false
+        "/api/feedback/reasons" | false   | false | false      || true
+        "/api/access"           | false   | false | true       || true
+        "/api/user/info"        | false   | false | true       || true
     }
 }

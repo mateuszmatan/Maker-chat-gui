@@ -1,0 +1,222 @@
+package com.bbh.itss.makerchat.smoke
+
+import com.bbh.itss.makerchat.entity.feedback.FeedbackIssueReason
+import com.bbh.itss.makerchat.support.ApplicationSpecification
+import com.bbh.itss.makerchat.support.ExternalServices
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+import org.springframework.transaction.annotation.Transactional
+import spock.lang.Unroll
+
+import java.nio.charset.StandardCharsets
+
+@Transactional
+class ApplicationSmokeSpec extends ApplicationSpecification {
+
+    static final String QUESTION = 'Show me the total FX volume by currency pair since January 2026'
+    static final String SECOND_PROMPT = 'You generate ANSI SQL for the foreign exchange volume dataset. Always filter by a date range.'
+
+    def setup() {
+        storeReferenceData()
+    }
+
+    def "a business user opens the application, asks a question and receives the data table"() {
+        when:
+        def user = openApplication()
+        def answer = ask(QUESTION)
+
+        then:
+        user.name == BUSINESS_USER
+        user.domains == [[id: 2, name: 'Foreign Exchange'], [id: 3, name: 'Fund Accounting Central Pricing']]
+        answer.message == null
+        answer.sql == ExternalServices.VOLUME_SQL
+        answer.kdbSql == ExternalServices.VOLUME_KDB_SQL
+        answer.dataTable.dataTableDetails.headers == ExternalServices.VOLUME_COLUMNS
+        answer.dataTable.dataTableDetails.rows == ExternalServices.VOLUME_ROWS
+        answer.dataTable.totalCount == 2
+
+        and:
+        services.aiLabCalls.size() == 1
+        services.aiLabCalls[0].authorization == "Bearer ${ExternalServices.AI_LAB_TOKEN}"
+        services.aiLabCalls[0].json.params.prompt.startsWith(QUESTION)
+        services.aiLabCalls[0].json.params.system_prompt == FIRST_PROMPT
+        services.dataServiceCalls*.body == [ExternalServices.VOLUME_SQL]
+    }
+
+    def "the question is kept in the chat history and its table can be exported"() {
+        given:
+        openApplication()
+        def answer = ask(QUESTION)
+
+        when:
+        def history = getJson('/api/chat-history/all')
+        def chat = getJson("/api/chat-history/detailed/${answer.groupId}")
+        def csv = send(MockMvcRequestBuilders.get("/api/export/csv/${answer.eventId}"))
+        def workbook = send(MockMvcRequestBuilders.get("/api/export/xlsx/${answer.eventId}").queryParam('filenameBase', 'volume'))
+
+        then:
+        history.content*.groupName == [QUESTION]
+        chat.chatGroupEvents*.requestMessage == [QUESTION]
+        chat.chatGroupEvents[0].responseDataTable.dataTableDetails.rows == ExternalServices.VOLUME_ROWS
+
+        and:
+        csv.status == 200
+        csv.contentType.startsWith('text/csv')
+        csv.getContentAsString(StandardCharsets.UTF_8).readLines().take(2)*.replaceAll('[^\\x20-\\x7E]', '') ==
+                ['currency_pair,volume_usd', 'EUR/USD,1284500000']
+        workbook.status == 200
+        workbook.getHeader('Content-Disposition').contains('volume')
+        new String(workbook.contentAsByteArray, 0, 2, StandardCharsets.ISO_8859_1) == 'PK'
+    }
+
+    def "the user rates an answer and a second rating of the same answer is refused"() {
+        given:
+        entityManager.persist(new FeedbackIssueReason(reasonName: 'The answer is incorrect', createdBy: 'SYSTEM'))
+        openApplication()
+        def answer = ask(QUESTION)
+        def reason = getJson('/api/feedback/reasons')[0]
+        def rating = [eventId: answer.eventId, isPositive: false, issueReasonId: reason.reasonId, comment: 'Volume of one pair is missing']
+
+        when:
+        def first = send(MockMvcRequestBuilders.post('/api/feedback'), rating)
+        def second = send(MockMvcRequestBuilders.post('/api/feedback'), rating)
+
+        then:
+        reason.reasonName == 'The answer is incorrect'
+        first.status == 200
+        second.status == 409
+        second.contentAsString == 'Feedback already submitted for this answer.'
+    }
+
+    def "a production manager finds the request in the GPM view with its whole communication path"() {
+        given:
+        openApplication()
+        def answer = ask(QUESTION)
+        signInAsProductionManager()
+
+        when:
+        def events = getJson('/api/gpm/events', [lanId: BUSINESS_USER])
+        def details = getJson("/api/gpm/events/${answer.eventId}")
+
+        then:
+        events.totalElements == 1
+        events.content[0].eventId == answer.eventId
+        events.content[0].lanId == BUSINESS_USER
+        events.content[0].promptStart == QUESTION.take(30)
+        !events.content[0].failed
+
+        and:
+        details.stages*.key == ['gui', 'ai', 'backend']
+        details.stages*.name == ['AIden GUI', 'AI Lab', 'KDB']
+        details.stages*.status.every { it == 'SUCCESS' }
+        details.participants*.key == ['user', 'browser', 'server', 'aiProxy', 'llm', 'dataService', 'database']
+        details.path*.step == (1..15).toList()
+        details.path*.status.every { it == 'SUCCESS' }
+        details.path[3].label == 'Sends the question and system prompt version 1'
+        details.path[11].details.rows == [['EUR/USD', '1284500000'], ['USD/JPY', '902300000']]
+        details.path[8].details.traceId == services.dataServiceCalls[0].requestId
+    }
+
+    def "an administrator publishes a new prompt version and the next question is sent with it"() {
+        given:
+        openApplication()
+        signInAsAdministrator()
+
+        when:
+        def published = postJson("/api/admin/domains/${FOREIGN_EXCHANGE}/prompts", [prompt: SECOND_PROMPT, activate: true])
+        def domains = getJson('/api/admin/domains')
+        def versions = getJson("/api/admin/domains/${FOREIGN_EXCHANGE}/prompts")
+
+        then:
+        published.version == 2
+        published.active
+        published.createdBy == ADMINISTRATOR
+        domains.find { it.id == FOREIGN_EXCHANGE }.activeVersion == 2
+        domains.find { it.id == FOREIGN_EXCHANGE }.backend == 'KDB'
+        versions*.version == [2, 1]
+        versions*.active == [true, false]
+
+        when:
+        signIn(BUSINESS_USER)
+        def answer = ask(QUESTION)
+        signInAsProductionManager()
+        def details = getJson("/api/gpm/events/${answer.eventId}")
+
+        then:
+        services.aiLabCalls.last().json.params.system_prompt == SECOND_PROMPT
+        details.path[3].label == 'Sends the question and system prompt version 2'
+    }
+
+    def "an administrator disables a user and the user can no longer ask questions"() {
+        given:
+        openApplication()
+        signInAsAdministrator()
+        def user = getJson('/api/admin/users').find { it.lanId == BUSINESS_USER }
+
+        when:
+        def disabled = putJson("/api/admin/users/${user.id}", [lanId: BUSINESS_USER, name: user.name, permissions: user.permissions, disabled: true])
+        signIn(BUSINESS_USER)
+        def refused = send(MockMvcRequestBuilders.post('/api/chat'), [question: QUESTION, domainId: FOREIGN_EXCHANGE])
+
+        then:
+        disabled.disabled
+        refused.status == 403
+        services.aiLabCalls.empty
+        getJson('/api/access') == [lanId: BUSINESS_USER, admin: false, gpm: false, disabled: true]
+    }
+
+    def "an administrator reads the prompt metrics per day, user and domain"() {
+        given:
+        openApplication()
+        ask(QUESTION)
+        ask('FX volume for EUR/USD in 2026 by settlement desk')
+        signInAsAdministrator()
+
+        when:
+        def metrics = getJson('/api/admin/metrics')
+
+        then:
+        metrics.total.prompts == 2
+        metrics.total.failures == 1
+        metrics.total.failurePct == 50.0
+        metrics.perDay*.prompts == [2]
+        metrics.perUser*.key == [BUSINESS_USER]
+        metrics.perDomain*.key == ['2']
+        metrics.recentFailures*.promptStart == ['FX volume for EUR/USD in 2026 ']
+    }
+
+    @Unroll
+    def "#path is refused for a user without the #permission permission"() {
+        when:
+        def refused = send(MockMvcRequestBuilders.get(path))
+
+        then:
+        refused.status == 403
+        refused.contentType == 'application/problem+json'
+        json(refused).detail == "User ${BUSINESS_USER} has no access to ${path}"
+
+        where:
+        path               | permission
+        '/api/admin/users' | 'admin'
+        '/api/gpm/events'  | 'gpm'
+    }
+
+    def "the API description lists the chat, the admin and the GPM operations"() {
+        when:
+        def description = getJson('/v3/api-docs')
+
+        then:
+        description.paths.keySet().containsAll(['/api/chat', '/api/access', '/api/admin/domains/{domainId}/prompts',
+                                                '/api/admin/prompts/{id}/active', '/api/admin/users', '/api/admin/metrics',
+                                                '/api/gpm/events', '/api/gpm/events/{eventId}'])
+        description.tags*.name.containsAll(['Admin panel', 'GPM view'])
+    }
+
+    @Unroll
+    def "the page route #route is handed over to the single page application"() {
+        expect:
+        send(MockMvcRequestBuilders.get(route)).forwardedUrl == '/index.html'
+
+        where:
+        route << ['/chat', '/gpm', '/admin']
+    }
+}
