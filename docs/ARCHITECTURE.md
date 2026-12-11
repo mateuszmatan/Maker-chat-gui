@@ -1,5 +1,12 @@
 # Architecture and Request Flow
 
+| | |
+|---|---|
+| **Document** | Architecture and request flow |
+| **Application** | `maker-chat-gui` (AIden) |
+| **Applies to** | Version 1.0.0 |
+| **Last updated** | 11 December 2026 |
+
 This document describes the components of AIden, the path one question takes through them, and how the Global Production Management (GPM) view presents that path for a single event. It is written from the code of this repository and of the KDB data service.
 
 ## Contents
@@ -160,7 +167,7 @@ A step has one of five results:
 | Not reached | The request stopped before this step. |
 | Not known | The step lies inside a called service whose call failed, so the GUI server cannot tell whether it took place. The log of the called service records it under the trace ID of the request. |
 
-The view is served by `GET /api/gpm/events/{eventId}`. The answer contains the stages, the participants and the path, so other tools can use the same data.
+The view is served by `GET /api/gpm/events/{eventId}`, described in the [API reference](API.md), section 8.2. The answer contains the stages, the participants and the path, so other tools can use the same data.
 
 ## Known limitations
 

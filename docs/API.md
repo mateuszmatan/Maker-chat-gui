@@ -1,0 +1,609 @@
+# API Reference
+
+| | |
+|---|---|
+| **Document** | API reference |
+| **Application** | `maker-chat-gui` (AIden) |
+| **Applies to** | Version 1.0.0 |
+| **Last updated** | 11 December 2026 |
+
+## 1. Overview
+
+The application server of AIden offers one REST API under `/api`. The Angular application is its only intended client. The API has three parts: the chat functions, the Admin panel and the GPM view.
+
+| Item | Value |
+|---|---|
+| Base path | `/api` |
+| Default port | `8080` |
+| Authentication | Session of the BBH single sign-on. Every request requires an authenticated session. |
+| Authorisation | By permission of the user, see section 2.2 |
+| Format | JSON (`application/json`), unless stated otherwise |
+| Machine-readable description | OpenAPI 3.1, see section 9 |
+
+### 1.1 Operations
+
+| Method | Path | Purpose | Access |
+|---|---|---|---|
+| `GET` | `/api/user/info` | Name and domains of the signed-in user | Every user |
+| `GET` | `/api/access` | Areas the signed-in user may open | Every user |
+| `POST` | `/api/chat` | Ask a question | Not disabled |
+| `GET` | `/api/chat-history/all` | Conversations of the signed-in user | Not disabled |
+| `GET` | `/api/chat-history/meta-data/{groupId}` | One conversation without its events | Not disabled |
+| `GET` | `/api/chat-history/detailed/{groupId}` | One conversation with its events | Not disabled |
+| `GET` | `/api/export/csv/{eventId}` | Result of an event as CSV | Not disabled |
+| `GET` | `/api/export/xlsx/{eventId}` | Result of an event as Excel workbook | Not disabled |
+| `GET` | `/api/feedback/reasons` | Reasons for negative feedback | Not disabled |
+| `POST` | `/api/feedback` | Rate an answer | Not disabled |
+| `GET` | `/api/admin/domains` | Domains with active prompt version and data service | Administrator |
+| `GET` | `/api/admin/domains/{domainId}/prompts` | Prompt versions of a domain | Administrator |
+| `POST` | `/api/admin/domains/{domainId}/prompts` | Add a prompt as a new version | Administrator |
+| `PUT` | `/api/admin/prompts/{id}` | Edit a prompt version | Administrator |
+| `PUT` | `/api/admin/prompts/{id}/active` | Make a version the active one | Administrator |
+| `DELETE` | `/api/admin/prompts/{id}` | Delete a version that is not active | Administrator |
+| `GET` | `/api/admin/users` | Users with permissions | Administrator |
+| `POST` | `/api/admin/users` | Add a user | Administrator |
+| `PUT` | `/api/admin/users/{id}` | Edit, disable or enable a user | Administrator |
+| `GET` | `/api/admin/roles` | Role mappings | Administrator |
+| `POST` | `/api/admin/roles` | Add a role mapping | Administrator |
+| `PUT` | `/api/admin/roles/{id}` | Edit a role mapping | Administrator |
+| `DELETE` | `/api/admin/roles/{id}` | Delete a role mapping | Administrator |
+| `GET` | `/api/admin/metrics` | Usage metrics | Administrator |
+| `GET` | `/api/gpm/events` | Event list | GPM |
+| `GET` | `/api/gpm/events/{eventId}` | Stages and communication path of an event | GPM |
+
+Two further operations support the platform and are not used by the Angular application: `GET /api/apigee/user/permissions` and `GET /api/apigee/user/products` forward a query to the BBH entitlement API, and `GET /api/refreshSensitiveData` reads the dictionary of sensitive terms again.
+
+## 2. Conventions
+
+### 2.1 Session and CSRF protection
+
+Requests without an authenticated session are handled by the BBH single sign-on and do not reach the API. Requests with the methods `POST`, `PUT` and `DELETE` must carry the CSRF token: the server sets the cookie `XSRF-TOKEN`, and the client returns its value in the header `X-XSRF-TOKEN`. A request without the token is answered with HTTP 403.
+
+### 2.2 Permissions
+
+| Access | Rule |
+|---|---|
+| Every user | An authenticated session |
+| Not disabled | The user is not marked as disabled in the Admin panel |
+| GPM | The user holds the GPM permission or is an administrator, and is not disabled |
+| Administrator | The user holds the admin permission and is not disabled |
+
+A request that breaks a rule is answered with HTTP 403 and a problem document:
+
+```json
+{
+  "type": "about:blank",
+  "title": "Forbidden",
+  "status": 403,
+  "detail": "User A100002 has no access to /api/admin/users",
+  "instance": "/api/admin/users"
+}
+```
+
+### 2.3 Dates and times
+
+Timestamps are local date-times in ISO 8601 notation without a zone, for example `2026-12-11T20:02:16.785574`. They are expressed in the time zone of the application server. Date parameters are ISO dates, for example `2026-12-01`.
+
+### 2.4 Errors
+
+| Operations | Form of an error |
+|---|---|
+| Admin panel and GPM view | Problem document according to RFC 9457, media type `application/problem+json`, with the fields `type`, `title`, `status`, `detail` and `instance` |
+| Chat | HTTP 200. The field `message` of the answer states why no result table was produced, see section 4.1. |
+| Feedback | Plain text |
+| Other failures | Standard error body of the framework with `timestamp`, `status`, `error` and `path` |
+
+## 3. Session
+
+### 3.1 User information
+
+`GET /api/user/info`
+
+Returns the name of the signed-in user, as supplied by the single sign-on and in upper case, and the domains the user may ask questions about. The call also prepares the domain context of the user on the server; the Angular application makes it once at start-up, before the first question.
+
+```json
+{
+  "name": "LOCAL01",
+  "domains": [
+    { "id": 2, "name": "Foreign Exchange" },
+    { "id": 3, "name": "Fund Accounting Central Pricing" }
+  ]
+}
+```
+
+| Status | Meaning |
+|---|---|
+| `200 OK` | User information |
+| `404 Not Found` | The session carries no user; the body is a text message |
+| `500 Internal Server Error` | The user information could not be read; the body is a text message |
+
+### 3.2 Access
+
+`GET /api/access`
+
+```json
+{ "lanId": "A100001", "admin": false, "gpm": true, "disabled": false }
+```
+
+| Field | Description |
+|---|---|
+| `lanId` | LAN ID of the signed-in user |
+| `admin` | The user may open the Admin panel |
+| `gpm` | The user may open the GPM view |
+| `disabled` | The user has been disabled. `admin` and `gpm` are then `false`, and the chat operations answer HTTP 403. |
+
+## 4. Chat
+
+### 4.1 Ask a question
+
+`POST /api/chat`
+
+| Field of the request | Type | Required | Description |
+|---|---|---|---|
+| `question` | string | yes | The question in plain language |
+| `domainId` | integer | yes | Domain of the question, from `/api/user/info` |
+| `groupId` | integer | no | Conversation the question belongs to. Without it a new conversation is opened. |
+
+```json
+{ "question": "Show me the total FX volume by currency pair since January 2026", "domainId": 2 }
+```
+
+The answer has the same structure for every outcome.
+
+| Field | Type | Description |
+|---|---|---|
+| `dataTable` | object or `null` | The result, `null` when no result table was produced |
+| `dataTable.dataTableDetails.eventId` | integer | Event the result belongs to |
+| `dataTable.dataTableDetails.headers` | array of strings | Column names in the order of the result |
+| `dataTable.dataTableDetails.rows` | array of objects | Rows; the keys are the column names, the values are text |
+| `dataTable.totalCount` | integer | Number of rows of the complete result |
+| `dataTable.actualCount` | integer | Number of rows in this answer, at most 50 |
+| `message` | string or `null` | Reason why no result table was produced |
+| `groupId` | integer | Conversation of the question |
+| `eventId` | integer | Event of the question; the key for export, feedback and the GPM view |
+| `sql` | string or `null` | The generated SQL. It is also returned when its execution failed. |
+| `kdbSql` | string or `null` | The statement the data service sent to its database |
+
+Answer with a result table:
+
+```json
+{
+  "dataTable": {
+    "dataTableDetails": {
+      "eventId": 67,
+      "headers": ["currency_pair", "volume_usd", "trades"],
+      "rows": [
+        { "currency_pair": "EUR/USD", "volume_usd": "1284500000", "trades": "412" },
+        { "currency_pair": "USD/JPY", "volume_usd": "902300000", "trades": "301" }
+      ]
+    },
+    "totalCount": 2,
+    "actualCount": 2
+  },
+  "message": null,
+  "groupId": 67,
+  "eventId": 67,
+  "sql": "SELECT currency_pair, SUM(notional_usd) AS volume_usd, COUNT(*) AS trades FROM fx_trades WHERE trade_date >= '2026-01-01' GROUP BY currency_pair ORDER BY volume_usd DESC",
+  "kdbSql": "select volume_usd:sum notional_usd, trades:count i by currency_pair from fx_trades where trade_date>=2026.01.01"
+}
+```
+
+Answer when the database rejected the statement:
+
+```json
+{
+  "dataTable": null,
+  "message": "Error occurred during execution in KDB: kdb error: settlement_desk (unknown column)",
+  "groupId": 67,
+  "eventId": 68,
+  "sql": "SELECT settlement_desk FROM fx_trades WHERE trade_date >= '2026-01-01'",
+  "kdbSql": null
+}
+```
+
+| Outcome | `message` | `sql` |
+|---|---|---|
+| Result table | `null` | set |
+| The model rejects the question | `REJECT: ...` with the explanation of the rejection | `null` |
+| AI Lab fails | `Error occurred while generating the SQL query: <reason>` | `null` |
+| The SQL fails the check before execution | `The generated SQL was not sent to KDB. <reason>` | set |
+| The data service or the database fails | `Error occurred during execution in KDB: <reason>` | set |
+| No information for the domain or the question | `Sorry, I don’t have any information on that topic right now.` | `null` |
+| The request cannot be prepared | `Sorry, it looks like something went wrong during answer generation. (reference: Event ID <id>)` | `null` |
+
+| Status | Meaning |
+|---|---|
+| `200 OK` | The question was registered as an event. The outcome is in the body. |
+| `403 Forbidden` | The user is disabled, or the CSRF token is missing |
+| `500 Internal Server Error` | The question is empty. No event is registered. |
+
+### 4.2 Conversations
+
+`GET /api/chat-history/all`
+
+Returns the conversations of the signed-in user as a page. Parameters: `page` (from 0), `size` (default 10) and `sort` (default `updatedTimestamp,desc`).
+
+| Field | Description |
+|---|---|
+| `content[].groupId` | Identifier of the conversation |
+| `content[].domainId` | Domain of the conversation |
+| `content[].userId` | Internal identifier of the user |
+| `content[].groupName` | Name of the conversation, taken from its first question |
+| `content[].createdTimestamp` | Start of the conversation |
+| `totalElements`, `totalPages`, `number`, `size`, `first`, `last` | Position of the page |
+
+`GET /api/chat-history/meta-data/{groupId}` returns one conversation with the fields above, `updatedTimestamp` and an empty list `chatGroupEvents`.
+
+`GET /api/chat-history/detailed/{groupId}` returns the conversation with its events:
+
+| Field of `chatGroupEvents[]` | Description |
+|---|---|
+| `eventId`, `requestId`, `sessionId`, `userId` | Identifiers of the event |
+| `requestMessage` | The question |
+| `responseMessage` | The message of the answer, `null` for a result table |
+| `responseDataTable` | The result in the form of `dataTable` in section 4.1, `null` for a message |
+| `executedSql`, `executedKdbSql` | The generated SQL and the statement sent to the database |
+| `requestTimestamp`, `responseTimestamp` | Start and end of the request |
+
+An unknown `groupId` is answered with HTTP 200 and an empty body.
+
+### 4.3 Export
+
+`GET /api/export/csv/{eventId}` and `GET /api/export/xlsx/{eventId}`
+
+Return all rows of the result of an event as a file. The optional parameter `filenameBase` sets the first part of the file name; the server appends the date and time.
+
+| Format | `Content-Type` | Example of `Content-Disposition` |
+|---|---|---|
+| CSV | `text/csv` | `attachment; filename="fxvolume-20261211-200246.csv"` |
+| Excel | `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` | `attachment; filename="export-20261211-200247.xlsx"` |
+
+In the Excel workbook, text that represents a number or a date is written as a numeric or date cell. An event without a result table, and an unknown event, are answered with HTTP 500.
+
+### 4.4 Feedback
+
+`GET /api/feedback/reasons` returns the reasons a user can select for negative feedback, each with `reasonId` and `reasonName`.
+
+`POST /api/feedback`
+
+| Field of the request | Type | Required | Description |
+|---|---|---|---|
+| `eventId` | integer | yes | Event whose answer is rated |
+| `isPositive` | boolean | yes | `true` for a positive rating |
+| `issueReasonId` | integer | for a negative rating | Reason from `/api/feedback/reasons` |
+| `comment` | string | no | Free text |
+
+| Status | Body | Meaning |
+|---|---|---|
+| `200 OK` | `Thanks for your feedback!` | The rating was stored |
+| `409 Conflict` | `Feedback already submitted for this answer.` | The answer has been rated before |
+| `500 Internal Server Error` | Standard error body | A negative rating without a reason |
+
+## 5. Admin panel: prompts
+
+A domain has any number of prompt versions and exactly one active version. Every request to AI Lab carries the active version of the domain of the question.
+
+### 5.1 Types
+
+`DomainInfo`
+
+| Field | Description |
+|---|---|
+| `id` | Identifier of the domain |
+| `name` | Display name |
+| `activeVersion` | Number of the active prompt version |
+| `backend` | Name of the data service of the domain, `null` when the domain has none |
+
+`PromptVersion`
+
+| Field | Description |
+|---|---|
+| `id` | Identifier of the version, used in the paths below |
+| `domainId` | Domain of the version |
+| `version` | Version number within the domain, starting at 1 |
+| `prompt` | The system prompt |
+| `active` | `true` for the active version of the domain |
+| `createdBy`, `createdTimestamp` | Author and time of creation |
+| `updatedBy`, `updatedTimestamp` | Author and time of the last change |
+
+`PromptRequest`
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `prompt` | string | yes, not blank | The system prompt |
+| `activate` | boolean | no, default `false` | Make this version the active one in the same step |
+
+### 5.2 Operations
+
+| Operation | Request body | Response | Notes |
+|---|---|---|---|
+| `GET /api/admin/domains` | | `DomainInfo[]` | |
+| `GET /api/admin/domains/{domainId}/prompts` | | `PromptVersion[]`, newest first | |
+| `POST /api/admin/domains/{domainId}/prompts` | `PromptRequest` | `PromptVersion` | The new version receives the next version number of the domain |
+| `PUT /api/admin/prompts/{id}` | `PromptRequest` | `PromptVersion` | Replaces the text of the version |
+| `PUT /api/admin/prompts/{id}/active` | | `PromptVersion` | The previously active version of the domain becomes inactive |
+| `DELETE /api/admin/prompts/{id}` | | empty | Not allowed for the active version |
+
+```bash
+curl -X POST https://<host>/api/admin/domains/2/prompts \
+  -H 'Content-Type: application/json' -H 'X-XSRF-TOKEN: <token>' --cookie '<session cookies>' \
+  -d '{"prompt": "You are an ANSI SQL generator for the FX volume dataset. Answer with a single SELECT statement and always filter by a date range.", "activate": true}'
+```
+
+```json
+{
+  "id": 4,
+  "domainId": 2,
+  "version": 3,
+  "prompt": "You are an ANSI SQL generator for the FX volume dataset. Answer with a single SELECT statement and always filter by a date range.",
+  "active": true,
+  "createdBy": "A100001",
+  "createdTimestamp": "2026-12-11T20:09:38.740055",
+  "updatedBy": null,
+  "updatedTimestamp": "2026-12-11T20:09:38.740072"
+}
+```
+
+| Status | `detail` | Meaning |
+|---|---|---|
+| `400 Bad Request` | `prompt must not be blank` | The prompt is missing or blank |
+| `404 Not Found` | `Domain <id> not found`, `Prompt version <id> not found` | Unknown domain or version |
+| `409 Conflict` | `The active prompt cannot be deleted. Activate another version first.` | Attempt to delete the active version |
+
+## 6. Admin panel: users and roles
+
+### 6.1 Users
+
+`UserInfo`
+
+| Field | Description |
+|---|---|
+| `id` | Identifier of the user |
+| `lanId` | LAN ID, in upper case |
+| `name` | Display name |
+| `permissions` | Permissions stored for the user, in lower case, for example `read`, `gpm`, `admin` |
+| `disabled` | `true` when the user has been disabled |
+
+`UserRequest`
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `lanId` | string | yes, not blank | LAN ID. Stored in upper case. |
+| `name` | string | no | Display name. Without it the LAN ID is used. |
+| `permissions` | array of strings | no | Permissions. Stored in lower case without duplicates. |
+| `disabled` | boolean | no, default `false` | Disables the user |
+
+| Operation | Request body | Response |
+|---|---|---|
+| `GET /api/admin/users` | | `UserInfo[]` |
+| `POST /api/admin/users` | `UserRequest` | `UserInfo` |
+| `PUT /api/admin/users/{id}` | `UserRequest` | `UserInfo` |
+
+A user is disabled and enabled with `PUT` and the field `disabled`. A disabled user keeps the stored permissions, but may use neither the chat functions nor the restricted areas. Users are not deleted, because the event log refers to them.
+
+| Status | `detail` | Meaning |
+|---|---|---|
+| `400 Bad Request` | `lanId must not be blank` | The LAN ID is missing |
+| `404 Not Found` | `User <id> not found` | Unknown user |
+| `409 Conflict` | `User <LAN ID> already exists` | Another user has the LAN ID |
+
+### 6.2 Role mappings
+
+A role mapping assigns a configuration to a role of the BBH entitlement system.
+
+| Field of `RoleInfo` | Description |
+|---|---|
+| `id` | Identifier of the mapping |
+| `role` | Name of the AdminLite role |
+| `configId` | Identifier of the configuration |
+
+`RoleRequest` has the fields `role` (string, not blank) and `configId` (integer, required).
+
+| Operation | Request body | Response |
+|---|---|---|
+| `GET /api/admin/roles` | | `RoleInfo[]` |
+| `POST /api/admin/roles` | `RoleRequest` | `RoleInfo` |
+| `PUT /api/admin/roles/{id}` | `RoleRequest` | `RoleInfo` |
+| `DELETE /api/admin/roles/{id}` | | empty |
+
+## 7. Admin panel: metrics
+
+`GET /api/admin/metrics`
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `from` | ISO date | 30 days before `to` | First day of the period |
+| `to` | ISO date | today | Last day of the period |
+
+`Metrics`
+
+| Field | Description |
+|---|---|
+| `total` | One `Bucket` for the whole period |
+| `perDay` | One `Bucket` per day; the key is the date |
+| `perUser` | One `Bucket` per user; the key is the LAN ID |
+| `perDomain` | One `Bucket` per domain; the key is the identifier of the domain |
+| `p95AiMs` | 95th percentile of the AI Lab round trip, in milliseconds |
+| `p95BackendMs` | 95th percentile of the data service round trip, in milliseconds |
+| `recentFailures` | The five most recent failed events, as `EventRow` of section 8.1 |
+
+`Bucket`
+
+| Field | Description |
+|---|---|
+| `key` | Day, LAN ID, domain or `total` |
+| `prompts` | Number of requests |
+| `failures` | Number of failed requests |
+| `failurePct` | Failed requests in percent of all requests, with one decimal place |
+| `p95Ms` | 95th percentile of the total time of a request, in milliseconds |
+
+A request counts as failed when it did not end with a result table. Requests of an unknown user or without a domain are grouped under the key `unknown`.
+
+```json
+{
+  "total": { "key": "total", "prompts": 72, "failures": 24, "failurePct": 33.3, "p95Ms": 3635 },
+  "perDay": [ { "key": "2026-11-28", "prompts": 4, "failures": 1, "failurePct": 25.0, "p95Ms": 2339 } ],
+  "perUser": [ { "key": "A100001", "prompts": 17, "failures": 5, "failurePct": 29.4, "p95Ms": 4048 } ],
+  "perDomain": [ { "key": "2", "prompts": 59, "failures": 18, "failurePct": 30.5, "p95Ms": 3812 } ],
+  "p95AiMs": 3035,
+  "p95BackendMs": 959,
+  "recentFailures": []
+}
+```
+
+A parameter that is not a date is answered with HTTP 400 and the detail `Failed to convert 'from' with value: '<value>'`.
+
+## 8. GPM view
+
+### 8.1 Event list
+
+`GET /api/gpm/events`
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `lanId` | string | | Events of users whose LAN ID contains the text; case is ignored |
+| `prompt` | string | | Events whose question contains the text; case is ignored |
+| `from` | ISO date | 30 days before `to` | First day of the period |
+| `to` | ISO date | today | Last day of the period |
+| `failedOnly` | boolean | `false` | Only events that did not end with a result table |
+| `page` | integer | `0` | Page, counted from 0 |
+| `size` | integer | `25` | Events per page, from 1 to 200 |
+| `sort` | string | `requestTimestamp` | `requestTimestamp`, `lanId`, `promptStart`, `domainId`, `durationMs` or `eventId` |
+| `descending` | boolean | `true` | Direction of the sorting |
+
+The response has the fields `content`, an array of `EventRow`, and `totalElements`, the number of events that match the filter.
+
+`EventRow`
+
+| Field | Description |
+|---|---|
+| `eventId` | Identifier of the event |
+| `lanId` | LAN ID of the user |
+| `requestTimestamp` | Date and time of execution |
+| `promptStart` | First 30 characters of the question |
+| `domainId` | Domain of the question |
+| `failed` | `true` when the request did not end with a result table |
+| `durationMs` | Total time of the request in milliseconds, `null` while no answer is recorded |
+
+```json
+{
+  "content": [
+    {
+      "eventId": 3,
+      "lanId": "A100003",
+      "requestTimestamp": "2026-12-11T10:00:04.81055",
+      "promptStart": "FX volume for EUR/USD in 2026 ",
+      "domainId": 2,
+      "failed": true,
+      "durationMs": 1227
+    }
+  ],
+  "totalElements": 3
+}
+```
+
+### 8.2 Event details
+
+`GET /api/gpm/events/{eventId}`
+
+Returns one event with its processing stages and its communication path. The path lists every message of the request in the order it travelled. Its meaning and the origin of every time are described in [Architecture and request flow](ARCHITECTURE.md).
+
+| Field | Description |
+|---|---|
+| `event` | The event as `EventRow` |
+| `stages` | The stages of the pipeline, in order |
+| `participants` | The components that take part in the path of this event, in order |
+| `path` | The steps of the path, in order |
+
+`Stage`
+
+| Field | Description |
+|---|---|
+| `key` | `gui`, `ai` or `backend` |
+| `name` | Display name: `AIden GUI`, `AI Lab`, and for the third stage the name of the data service of the domain or `IDF` |
+| `status` | Result of the stage: `FAILED` or `REJECTED` when one of its steps ended so, `SKIPPED` when none of its steps was reached, `SUCCESS` otherwise |
+| `startedAt` | Earliest time recorded for a step of the stage |
+| `durationMs` | Sum of the times measured by the application server for the steps of the stage |
+| `error` | Message of the failure, `null` otherwise |
+| `details` | What the stage received and returned, see the details below |
+
+`Participant`
+
+| Field | Description |
+|---|---|
+| `key` | `user`, `browser`, `server`, `aiProxy`, `llm`, `dataService`, `database` or `idf` |
+| `name` | Display name |
+| `role` | Role of the component where two share a name, for example `browser` and `server` |
+
+`Hop`, one step of the path
+
+| Field | Description |
+|---|---|
+| `step` | Number of the step, from 1 |
+| `stage` | Stage the step belongs to |
+| `from`, `to` | Keys of the sending and the receiving participant. A step inside the application server has the same value in both. |
+| `label` | What happens in the step |
+| `status` | Result of the step |
+| `at` | Time at which the step was recorded, `null` when the audit log holds none |
+| `durationMs` | Measured time of the span that ends with this step, `null` when the step is not measured |
+| `timedFromStep` | Number of the step at which that span starts |
+| `reported` | `true` when the time was reported by the data service instead of measured by the application server |
+| `note` | Explanation for a step without a time of its own |
+| `error` | Message of the failure, `null` otherwise |
+| `details` | What the step carried |
+
+Status values
+
+| Value | Meaning |
+|---|---|
+| `SUCCESS` | Completed |
+| `FAILED` | Ended with an error |
+| `REJECTED` | The question was rejected: by the model, or because no information is available |
+| `SKIPPED` | Not reached, because the request stopped earlier |
+| `UNKNOWN` | The outcome is not visible from the application server |
+
+Keys of `details`
+
+| Key | Content | Appears at |
+|---|---|---|
+| `prompt` | The question | AIden GUI, AI Lab |
+| `metadata` | `eventId`, `requestId`, `sessionId`, `lanId`, `domainId`, `chatGroupId`, `promptVersion` | AIden GUI |
+| `sql` | The generated SQL | AI Lab, data service |
+| `answer` | The message returned instead of a table | The stage or step that ended the request |
+| `traceId` | Trace identifier of the data service; equals `requestId` | Data service |
+| `executedKdbSql` | The statement sent to the database | Data service |
+| `columns`, `rows`, `totalRows` | The returned data table, cut to its first 50 rows, and the number of all rows | Data service |
+| `serviceDurationMs` | Time reported by the data service | Data service |
+| `connectionMs` | Round trip to the data service minus `serviceDurationMs` | Data service |
+| `raw` | The stored answer when it could not be read as a table | Data service |
+
+Example of the step that reports a database error:
+
+```json
+{
+  "step": 12,
+  "stage": "backend",
+  "from": "dataService",
+  "to": "server",
+  "label": "Returns the data table",
+  "status": "FAILED",
+  "at": "2026-12-11T10:07:36.757946",
+  "durationMs": 212,
+  "timedFromStep": 9,
+  "reported": false,
+  "note": null,
+  "error": "Error occurred during execution in KDB: kdb error: settlement_desk (unknown column)",
+  "details": {}
+}
+```
+
+An unknown event is answered with HTTP 404 and the detail `Event <id> not found`.
+
+## 9. OpenAPI
+
+| Address | Content |
+|---|---|
+| `/v3/api-docs` | OpenAPI 3.1 document of all operations |
+| `/swagger-ui.html` | Swagger UI |
+
+The operations of sections 5 to 8 carry a summary and are grouped as "Admin panel" and "GPM view". Both addresses can be switched off, see the [installation and deployment guide](SETUP.md), section 4.2.

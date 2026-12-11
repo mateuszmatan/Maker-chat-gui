@@ -1,101 +1,104 @@
-# MakerChat System 
-[![Quality Gate Status](https://tools.bbh.com/sonar/api/project_badges/measure?project=Maker-Chat-GUI&metric=alert_status&token=sqb_cb4028b4c9bd52da2265e9f5c3611a57f54ed1ec)](https://tools.bbh.com/sonar/dashboard?id=Maker-Chat-GUI) 
-[![Security Rating](https://tools.bbh.com/sonar/api/project_badges/measure?project=Maker-Chat-GUI&metric=security_rating&token=sqb_cb4028b4c9bd52da2265e9f5c3611a57f54ed1ec)](https://tools.bbh.com/sonar/dashboard?id=Maker-Chat-GUI)
+# Maker-chat GUI
 
+| | |
+|---|---|
+| **Document** | Application overview |
+| **Application** | `maker-chat-gui` (AIden) |
+| **Applies to** | Version 1.0.0 |
+| **Last updated** | 11 December 2026 |
 
-This repository contains two integrated modules that together form the MakerChat system:
+## 1. Purpose
 
-## Module 1: GUI + Azure AI Backend (WAR)
+AIden is the web application of the BBH Maker-chat platform. A business user asks a question in plain language. The application has AI Lab translate the question into SQL, runs the SQL through the data service of the selected domain and presents the result as a table that can be sorted and exported.
 
-This module is a Spring Boot + Angular application packaged as a WAR file. It provides a web-based chat interface that allows users to ask questions in natural language. The backend communicates with Azure OpenAI to translate questions into SPARQL queries.
+This repository contains the complete application: the Angular user interface and the Spring Boot application server that serves it. The application server also owns everything that concerns the governance of the platform: the prompt versions of every domain, the users and their permissions, the usage metrics and the audit log of every request.
 
-### Features
-- Angular frontend with chat interface
-- Java backend with REST API
-- Azure OpenAI integration
-- SPARQL generation
-- Proxy to Ontop SPARQL endpoint
+## 2. Position in the platform
 
-### Structure
-- `frontend/`: Angular 17+ application
-- `backend/`: Spring Boot 3.5.7 application
-- `build.gradle`: Multi-module build configuration
+```text
+Business user
+  |  question
+  v
+AIden GUI, browser        Angular application with the Chat, GPM and Admin tabs      frontend/
+  |  REST API under /api
+  v
+AIden GUI, server         chat flow, prompt versions, users and roles,               backend/
+  |                       metrics, audit log
+  |-- Audit database (Oracle)
+  |-- AI Lab Proxy  -->  LLM          question and active prompt of the domain, answered with SQL
+  |-- Data services, one per database
+  |     |-- Maker-chat Service KDB  -->  KDB
+  |     |-- data service for Oracle
+  |     `-- further data services
+  `-- IDF                             prepared queries of the Fund Accounting domain
+```
 
-### Build Instructions
+The components, the path of one question through them and the timing of every step are described in [Architecture and request flow](docs/ARCHITECTURE.md).
+
+## 3. Capabilities
+
+- **Chat.** Questions per domain, follow-up questions in the same conversation, the generated SQL shown with every answer, the history of earlier conversations, export of a result to CSV and Excel, and feedback on an answer.
+- **Admin panel, prompts.** All prompt versions of a domain. A prompt is added as a new version; a version can be edited, deleted or made the active one. Every domain has exactly one active version, and every request to AI Lab carries the active version of its domain.
+- **Admin panel, users and roles.** Users with their permissions can be viewed, added, edited and disabled. AdminLite roles are mapped to configurations.
+- **Admin panel, metrics.** Prompts per day, per user and per domain, the percentage of failed requests and the 95th percentile of the response time, in total and separately for AI Lab and for the data service.
+- **GPM view (Global Production Management).** The event log as a table that can be sorted and filtered, with the LAN ID, the date and time of execution and the first 30 characters of the prompt. The details of an event show the processing stages as a pipeline and the whole communication path, with the result and the time of every measured step and with the details that explain a failure.
+- **Several data services.** One data service per database. The service is selected by the domain of the question through configuration.
+- **API description.** The REST API is published as OpenAPI 3.1 with an interactive Swagger UI.
+- **One code base for two build environments.** The application builds inside the BBH network and, with one build property, on a workstation outside it.
+
+## 4. Quick start
+
+### 4.1 Outside the BBH network
+
 ```bash
-./gradlew :backend:bootWar
+gradle -PoutsideBbh :backend:bootRun
 ```
 
-## Module 2: SPARQL Endpoint (JAR)
+The command installs the frontend dependencies, builds the Angular application and starts the application server on `http://localhost:8080` with an in-memory database, demonstration data and local stand-ins for the single sign-on, AI Lab and the data service. No BBH system is contacted. Use `./gradlew` instead of `gradle` when the checkout contains the Gradle wrapper.
 
-This module is a standalone Spring Boot application packaged as a JAR. It exposes a SPARQL endpoint that uses Ontop to translate SPARQL queries into SQL and execute them via Dremio.
+### 4.2 Inside the BBH network
 
-### Features
-- Ontop integration
-- Dremio JDBC connector
-- SPARQL to SQL translation
-- REST endpoint `/sparql`
-
-### Structure
-- `src/main/java/com/bbh/itss/sparqlendpoint/`
-- `application.yaml`: Ontology and mapping configuration
-
-### Build Instructions
 ```bash
-./gradlew bootJar
+./gradlew clean check :backend:bootWar
+java -jar backend/build/libs/makerchat.war --spring.profiles.active=local
 ```
 
-## Integration Flow
-1. User submits question via Angular chat.
-2. Java backend sends question to Azure OpenAI.
-3. Azure AI returns SPARQL query.
-4. Backend forwards SPARQL to Ontop endpoint.
-5. Ontop translates SPARQL to SQL and queries Dremio.
-6. Result is returned to frontend and displayed.
+The first command runs the backend tests with the coverage requirement, builds the frontend and packages both into `backend/build/libs/makerchat.war`.
 
-## Deployment
-- WAR deployed to Tomcat (GUI + Azure AI)
-- JAR deployed to separate server (SPARQL endpoint)
+Prerequisites, configuration, the container image and the deployment pipelines are described in the [installation and deployment guide](docs/SETUP.md).
 
-## Authors
-- BBH ITSS Team
+## 5. Repository layout
 
-## License
-Proprietary
+| Path | Content |
+|---|---|
+| `frontend/` | Angular application |
+| `frontend/local-v6/` | Stand-ins for the BBH v6 component packages, used only by builds outside the BBH network |
+| `backend/` | Spring Boot application server, packaged as a WAR |
+| `backend/src/outsideBbh/` | Stand-ins for BBH platform libraries and the demonstration set-up, used only by builds outside the BBH network |
+| `docs/` | Documentation |
+| `build.gradle`, `settings.gradle`, `backend/build.gradle` | Gradle multi-module build |
+| `Jenkinsfile*`, `config.yaml`, `helper.groovy`, `params.groovy` | Jenkins pipelines and their parameters |
+| `Dockerfile`, `bc.yaml`, `deploy.yaml` | Container image and OpenShift templates |
 
+## 6. Documentation
 
-## 📊 Architecture Diagram (PlantUML)
+| Document | Content |
+|---|---|
+| [Architecture and request flow](docs/ARCHITECTURE.md) | Components, communication diagram, the path of a question with the time of each step, the presentation of that path in the GPM view |
+| [Installation and deployment guide](docs/SETUP.md) | Prerequisites, build inside and outside the BBH network, configuration, local run, container image, deployment to OpenShift, operation and troubleshooting |
+| [Backend guide](docs/BACKEND.md) | Structure of the application server, chat flow, data services, prompt versions, permissions, audit data, metrics |
+| [Frontend guide](docs/FRONTEND.md) | Structure of the Angular application, views, use of the v6 component library, styling, local stand-ins |
+| [API reference](docs/API.md) | All REST endpoints with requests, responses, errors and examples |
+| [Testing guide](docs/TESTING.md) | Test levels, how to run them, coverage requirement, performance limits |
 
-```
-@startuml
+## 7. Technology
 
-skinparam componentStyle rectangle
-skinparam shadowing false
-skinparam defaultTextAlignment center
-
-package "MakerChat WAR" {
-  [Angular Frontend] --> [Java Backend]
-  [Java Backend] --> [Azure OpenAI]
-  [Java Backend] --> [Ontop SPARQL Proxy]
-}
-
-package "SPARQL Endpoint JAR" {
-  [Ontop SPARQL Proxy] --> [Ontop Engine]
-  [Ontop Engine] --> [Dremio SQL]
-}
-
-note right of [Angular Frontend]
-User enters question
-@end note
-
-note right of [Azure OpenAI]
-Returns SPARQL query
-@end note
-
-note right of [Dremio SQL]
-Returns SQL result
-@end note
-
-@enduml
-
-```
+| Area | Choice |
+|---|---|
+| Language and runtime | Java 17, TypeScript 5.9 |
+| Application server | Spring Boot 3.5 (Spring MVC, Spring Data JPA, WebClient), packaged as an executable WAR |
+| User interface | Angular 20 with standalone components, BBH v6 component library, Bootstrap 5 |
+| Audit database | Oracle; H2 for tests and for the local run outside the BBH network |
+| API description | springdoc-openapi (OpenAPI 3.1, Swagger UI) |
+| Build and delivery | Gradle multi-module build, Jenkins pipelines, OpenShift |
+| Tests | Spock (Groovy) with JaCoCo coverage for the backend, Jasmine and Karma for the frontend |

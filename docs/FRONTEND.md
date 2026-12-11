@@ -1,0 +1,174 @@
+# Frontend Guide
+
+| | |
+|---|---|
+| **Document** | Frontend guide |
+| **Application** | `maker-chat-gui` (AIden), module `frontend` |
+| **Applies to** | Version 1.0.0 |
+| **Last updated** | 11 December 2026 |
+
+## 1. Scope
+
+This guide describes the user interface of AIden: its structure, its views, the use of the BBH v6 component library and the conventions of the code. It is written for developers who maintain or extend the module `frontend`. How to build and run the module is described in the [installation and deployment guide](SETUP.md); the REST API it consumes in the [API reference](API.md).
+
+## 2. Overview
+
+The user interface is an Angular 20 application built from standalone components. It is compiled into static files, packaged into the WAR of the application server and served from there. All data comes from the REST API under `/api` of the same server.
+
+The application has three areas, shown as tabs at the top of the page:
+
+| Tab | Route | Visible for | Purpose |
+|---|---|---|---|
+| Chat | `/chat` | Every user | Ask questions, read answers, browse earlier conversations |
+| GPM | `/gpm` | Users with access to the GPM view | Global Production Management: the event log and the details of every request |
+| Admin | `/admin` | Administrators | Prompt versions, users and roles, metrics |
+
+The tabs are independent views. GPM and Admin are loaded only when the user opens them. A user with access to the Chat only sees no tab bar.
+
+## 3. Structure
+
+| Path under `frontend/` | Content |
+|---|---|
+| `src/app/app.component.*` | Page frame: v6 header, tab bar, content area, v6 footer |
+| `src/app/app.routes.ts` | Routes and their access guards |
+| `src/app/chat/` | Chat view with the domain picker, the message bubbles, the SQL of an answer and the history of conversations |
+| `src/app/result/` | Result table of an answer with sorting and the export menu |
+| `src/app/feedback/` | Rating of an answer |
+| `src/app/gpm/` | GPM view: event table, and under `event-details/` the dialog with the stage pipeline and the communication path |
+| `src/app/admin/` | Admin panel with the sections `prompts/`, `users/` and `metrics/` |
+| `src/app/services/` | Access to the REST API, one service per area |
+| `src/app/model/` | Types of the data exchanged with the API |
+| `src/app/pipes/`, `src/app/shared/` | Date and duration formatting, the dialog component |
+| `src/environments/` | Settings per build configuration |
+| `src/styles.css` | Global styles and the colour palette |
+| `local-v6/` | Stand-ins for the v6 packages, see section 7 |
+
+## 4. Views
+
+### 4.1 Chat
+
+The user picks a domain and asks a question. The answer is shown as a result table, or as a message when no table could be produced. The generated SQL is shown with the answer, also when its execution failed. A result can be sorted by column and exported as CSV or Excel; the export always contains all rows. Every answer can be rated once. The panel on the side lists the earlier conversations of the user; opening one restores its questions and answers.
+
+### 4.2 GPM
+
+The event table lists the requests of all users with the date and time of execution, the LAN ID, the first 30 characters of the prompt, the domain, the result and the duration.
+
+| Function | Detail |
+|---|---|
+| Filter | LAN ID, text contained in the prompt, period, failed requests only. Without a period the last 30 days are shown. |
+| Sort | By a click on a column header: date and time, LAN ID, prompt, domain, duration. Sorting happens on the server, across all pages. |
+| Page | 25, 50 or 100 events per page |
+| Details | The button "Show details" opens the dialog of the event |
+
+The dialog of an event shows
+
+- a summary: LAN ID, date and time, result, total time, prompt, domain, prompt version and request identifier,
+- the **processing stages** as a pipeline: AIden GUI, AI Lab and the data service of the domain, each with its result and the time it took,
+- the **communication path**: every message of the request between the business user, the browser, the application server, AI Lab, the model, the data service and the database, in the order it travelled, with the time of every measured step.
+
+Pointing at a stage or at a step shows what it received and returned. The emphasis is on what explains a failure: for AIden GUI the metadata of the request and the prompt, for AI Lab the generated SQL or the rejection, for the data service the executed statement, the error of the database or the returned data table. The stage that stopped a request is selected when the dialog opens. Steps that were not reached, and steps whose outcome is not known to the application server, are marked as such. The model behind the path is described in [Architecture and request flow](ARCHITECTURE.md).
+
+### 4.3 Admin
+
+| Section | Functions |
+|---|---|
+| Prompts | The domains with their active version and data service. For the selected domain: all versions with status, text, author and date; "New version", "Edit", "Set as active" and "Delete". The active version cannot be deleted. |
+| Users and roles | Users with LAN ID, name, permissions and status; add, edit, disable and enable. Role mappings; add, edit and delete. |
+| Metrics | For a period: prompts, failed requests, failure percentage and the 95th percentile of the response time in total, per day, per user and per domain, the 95th percentile of AI Lab and of the data service, and the most recent failed requests. |
+
+## 5. v6 component library
+
+The application uses the BBH v6 packages wherever they offer a fitting component.
+
+| Element | Package | Bound inputs and outputs | Used in |
+|---|---|---|---|
+| `v6-common-header` | `@v6/v6-business-components` | `tenant`, `hubName`, `userName` | Page frame |
+| `v6-common-footer` | `@v6/v6-business-components` | `tenant`, `footerLinkUrl`, `hostApp` | Page frame |
+| `v6-navigation` | `@v6/v6-navigation` | `pages` with `link`, `title` and `tooltip` | Tab bar Chat, GPM, Admin |
+| `v6-table-tabs` | `@v6/v6-navigation` | `tabsConfig`, `selectedTabIndex`, `selectionChanged` | Sections of the Admin panel |
+| `v6-details-summary` | `@v6/v6-details-summary` | `data` | Summary of an event, summary of the metrics |
+| `v6-pop-over` | `@v6/v6-other-components` | `buttonTemplateRef`, `contentTemplateRef`, `header`, `customFooter`, `disabled`, `removeContentWhenClosed` | Domain picker |
+| `v6-single-select` | `@v6/v6-other-components` | `items`, `searchPlaceholder`, `selectedItem` | Domain picker |
+| `v6-calendar` | `@v6/v6-other-components` | `model`, `autoClose` | Period of the GPM view and of the metrics |
+| `v6-loader` | `@v6/v6-other-components` | `coverParent` | Loading states |
+| `v6-message-box` | `@v6/v6-other-components` | `items` with `header`, `content` and `url` | Recent failed requests in the metrics |
+| `v6-history-panel-list` | `@v6/v6-other-components` | `items`, `headerText`, `showButtonText`, `hideButtonText` | Version history of a domain |
+| `[v6Tooltip]` | `@v6/v6-other-components` | `v6Tooltip`, `v6TooltipDisabled` | Hints on disabled actions |
+| `V6GlobalToastService` | `@v6/v6-toast` | | Notifications |
+| `v6RegisterIcons` | `@v6/v6-icons` | | Icon set of the v6 components |
+
+The inputs and outputs are those of the API reference of the library. The API reference names the components but not their elements. The elements `v6-pop-over`, `v6-single-select` and `v6-loader` and the directive `v6Tooltip` were already in use in the application. The names of the other elements are derived from the component names by the naming rule of the library, for example Table Tabs becomes `v6-table-tabs`. They are to be confirmed against the examples in the documentation of the library. When the library names an element differently, the template that uses it and the stand-in in `local-v6` must be changed together.
+
+The header and the footer take the tenant, the name of the application and the link of the footer from `environment.commonHeaderFooter` and `environment.hubName` in `src/environments`. The values of `tenant` and `footerLinkUrl` are to be confirmed for each environment.
+
+Tables with server-side sorting and paging, the dialogs and the forms are built with Bootstrap 5 classes and the styles of section 6.
+
+## 6. Styling
+
+The look of the application follows the BBH brand: dark blue and slate for structure, the BBH red for emphasis and for failures, generous white space and restrained borders.
+
+- The colour palette is defined once, as CSS custom properties in `src/styles.css` (`--app-navy`, `--app-slate`, `--app-blue`, `--app-red`, `--app-success`, `--app-warning` and the neutral tones). The colours are those of the BBH logo and of the original chat styles. Components refer to the properties and never to colour values of their own.
+- `src/styles.css` also holds the shared building blocks of the views: page frame (`app-page`), section titles, filter bars (`app-filters`), tables (`app-table`), status labels and empty states.
+- Component style sheets contain only what is specific to one component.
+- Layout uses flexible boxes and grids that adapt to the width of the window. Long text, such as prompts and SQL, wraps or scrolls inside its own area and does not widen the page.
+
+## 7. Building outside the BBH network
+
+The `@v6` packages are available from the BBH npm registry only. For builds outside the BBH network the directory `local-v6` contains a stand-in for every v6 package the application imports.
+
+| Element | Role |
+|---|---|
+| `local-v6/<package>/index.ts` | Stand-in with the modules, components, services and types the application uses from the package. A stand-in implements only the inputs and outputs the application binds. |
+| `local-v6/theme.css` | Styles of the stand-ins |
+| `tsconfig.local.json`, `tsconfig.spec.local.json` | Map imports from `@v6/*` to `local-v6/*` |
+| Angular configuration `local` in `angular.json` | Selects the two files above and the style sheets of the stand-ins |
+| npm scripts `install:local`, `start:local`, `build:local`, `test:local` | Install, serve, build and test with the configuration `local` |
+
+The stand-ins are not part of a build inside the BBH network: without the configuration `local`, the imports resolve to the installed `@v6` packages. Application code must not import from `local-v6` directly.
+
+When the application starts to use a further input, output or component of a v6 package, the stand-in must be extended with it, otherwise the build with the configuration `local` fails.
+
+## 8. Access to the API
+
+| Service | Operations |
+|---|---|
+| `UserService` | `GET /api/user/info` |
+| `AccessService` | `GET /api/access`; also provides the route guard `requiresAccessTo` |
+| `ChatService` | `POST /api/chat`, `GET /api/chat-history/detailed/{groupId}` |
+| `ChatHistoryService` | `GET /api/chat-history/all`, `GET /api/chat-history/meta-data/{groupId}` |
+| `ExportService` | `GET /api/export/csv/{eventId}`, `GET /api/export/xlsx/{eventId}` |
+| `FeedbackService` | `GET /api/feedback/reasons`, `POST /api/feedback` |
+| `GpmApiService` | `GET /api/gpm/events`, `GET /api/gpm/events/{eventId}` |
+| `AdminApiService` | All operations under `/api/admin` |
+| `NotificationService` | Shows success and error notifications |
+
+The tabs and the route guards rely on `GET /api/access`. They are a convenience for the user; the application server enforces the same rules for every request.
+
+## 9. Commands
+
+Run in the directory `frontend`. The Gradle tasks that wrap these commands are listed in the [installation and deployment guide](SETUP.md), section 3.1.
+
+| Command | Purpose |
+|---|---|
+| `npm start` | Development server |
+| `npm run start:proxy` | Development server that forwards `/api` to an application server on `http://localhost:8080` |
+| `npm run build` | Production build into `dist` |
+| `npm test` | Unit tests in headless Chrome with coverage |
+| `npm run install:local` | Installation outside the BBH network |
+| `npm run start:local` | Development server with the v6 stand-ins and the forwarding of `/api` |
+| `npm run build:local` | Production build with the v6 stand-ins |
+| `npm run test:local` | Unit tests with the v6 stand-ins |
+
+## 10. Tests
+
+Unit tests are written with Jasmine and run with Karma in headless Chrome. Every component, service and pipe has a specification next to it (`*.spec.ts`). The build fails when the coverage of statements, branches, functions or lines falls below 80%. Details are in the [testing guide](TESTING.md).
+
+## 11. Conventions
+
+- Standalone components; no NgModules of the application.
+- State of a view in signals (`signal`, `computed`); inputs and outputs with `input()` and `output()`.
+- Templates use the built-in control flow (`@if`, `@for`, `@switch`).
+- HTTP access belongs in the services of `src/app/services`.
+- Types of API data in `src/app/model`, named like the types of the [API reference](API.md).
+- No comments in the code. Names of components, methods and tests carry the intent.
+- Interactive elements of the GPM view and of the Admin panel are reachable by keyboard and carry a label for assistive technology. New elements keep to this.
