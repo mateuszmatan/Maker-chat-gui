@@ -45,8 +45,8 @@ The diagram shows a question of a domain that is served by a data service, from 
 |---|---|---|---|
 | 1 | Business user | GUI, browser | The user selects a domain and asks a question. |
 | 2 | GUI, browser | GUI, server | `POST /api/chat` with the question, the domain and, for a follow-up question, the chat group. The server checks that the user is not disabled. |
-| 3 | GUI, server | Audit database | The server registers the event with a request ID and records `REQUEST_TIMESTAMP`. It then reads the active prompt version of the domain and the user context. |
-| 4 | GUI, server | AI Lab Proxy | The server sends the question and the active system prompt of the domain. If the domain has no active prompt, the prompt built into the application is used. |
+| 3 | GUI, server | Audit database | The server registers the event with a request ID and records `REQUEST_TIMESTAMP`. It then reads the active prompt version of the domain and the user context, and stores the number of that version with the event. |
+| 4 | GUI, server | AI Lab Proxy | The server sends the question and the system prompt of the version stored with the event. If the domain has no active prompt, the prompt built into the application is used. |
 | 5 | AI Lab Proxy | LLM | AI Lab forwards the request to the language model. |
 | 6 | LLM | AI Lab Proxy | The model answers with SQL or with a rejection code. |
 | 7 | AI Lab Proxy | GUI, server | AI Lab returns the answer of the model. |
@@ -104,7 +104,7 @@ The flow is often summarised as: business user, GUI, AI Lab Proxy, LLM, GUI, bac
 | The backend is called with the SQL. | Before the call the GUI server checks the SQL. SQL that fails the check is not sent, and the user receives the reason together with the SQL. |
 | The backend is the KDB service. | The data service is chosen by the domain of the question. Domains without a data service do not use AI Lab at all: Fund Accounting is answered from a prepared SPARQL query through IDF, and any other domain receives a message that no information is available. |
 | Not mentioned. | Every request is recorded in the audit database at steps 3, 8 and 13. These records are the source of the GPM view and of the metrics in the Admin panel. |
-| Not mentioned. | The system prompt sent to AI Lab is the active prompt version of the domain, maintained in the Admin panel. |
+| Not mentioned. | The system prompt sent to AI Lab is the active prompt version of the domain, maintained in the Admin panel. Its number is stored with the event, and a version that an event refers to can no longer be changed or deleted. |
 
 ## Timing
 
@@ -112,7 +112,7 @@ The GUI server records six timestamps per event in `FCT_EVENT_LOG`. The time bet
 
 | Span | From | To | Covers | Counted to stage |
 |---|---|---|---|---|
-| Prepare | `REQUEST_TIMESTAMP` | `REQUEST_TO_LLM_TIMESTAMP` | Reading the active prompt version and the user context (step 3) | AIden GUI |
+| Prepare | `REQUEST_TIMESTAMP` | `REQUEST_TO_LLM_TIMESTAMP` | Reading the active prompt version and the user context, storing the version number with the event (step 3) | AIden GUI |
 | AI Lab round trip | `REQUEST_TO_LLM_TIMESTAMP` | `RESPONSE_FROM_LLM_TIMESTAMP` | Steps 4 to 7, including the connection to AI Lab, the proxy and the model | AI Lab |
 | Store and check SQL | `RESPONSE_FROM_LLM_TIMESTAMP` | `SQL_EXECUTION_TIMESTAMP` | Step 8 | Data backend |
 | Data service round trip | `SQL_EXECUTION_TIMESTAMP` | `SQL_RESPONSE_TIMESTAMP` | Steps 9 to 12, including the connection to the data service and the database call | Data backend |

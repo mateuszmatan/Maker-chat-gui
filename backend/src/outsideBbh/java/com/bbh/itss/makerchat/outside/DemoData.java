@@ -44,6 +44,10 @@ public class DemoData implements ApplicationRunner {
     private static final int EVENT_COUNT = 66;
     private static final int HOURS_BETWEEN_EVENTS = 5;
     private static final int FUND_ACCOUNTING_EVERY_NTH_EVENT = 6;
+    private static final int EVENTS_SINCE_THE_ACTIVE_FX_PROMPT = 40;
+    private static final long FIRST_FX_PROMPT = 1L;
+    private static final long ACTIVE_FX_PROMPT = 2L;
+    private static final long DRAFT_FX_PROMPT = 3L;
     private static final String SYSTEM = "SYSTEM";
 
     private static final String FUND_PRICE_SPARQL = "SELECT ?fund ?priceDate ?price WHERE { ?fund :hasPrice ?entry ."
@@ -89,11 +93,15 @@ public class DemoData implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) throws JsonProcessingException {
-        domain(FOREIGN_EXCHANGE, "Foreign Exchange", 2L);
+        domain(FOREIGN_EXCHANGE, "Foreign Exchange", ACTIVE_FX_PROMPT);
         domain(FUND_ACCOUNTING, "Fund Accounting Central Pricing", 1L);
-        prompt(FOREIGN_EXCHANGE, 1L, "You are an ANSI SQL generator for the FX volume dataset. Answer with a single SELECT statement.");
-        Config activeFxPrompt = prompt(FOREIGN_EXCHANGE, 2L, "You are an ANSI SQL generator for the FX volume dataset. "
+        prompt(FOREIGN_EXCHANGE, FIRST_FX_PROMPT,
+                "You are an ANSI SQL generator for the FX volume dataset. Answer with a single SELECT statement.");
+        Config activeFxPrompt = prompt(FOREIGN_EXCHANGE, ACTIVE_FX_PROMPT, "You are an ANSI SQL generator for the FX volume dataset. "
                 + "Answer with a single SELECT statement, always filter by a date range and never modify data.");
+        prompt(FOREIGN_EXCHANGE, DRAFT_FX_PROMPT, "You are an ANSI SQL generator for the FX volume dataset. "
+                + "Answer with a single SELECT statement, always filter by a date range, never modify data"
+                + " and never return more than 500 rows.");
         Config activeFundAccountingPrompt = prompt(FUND_ACCOUNTING, 1L,
                 "You are a query generator for the Fund Accounting central pricing dataset. Answer with a single SELECT statement.");
         role("AIDEN_FX", activeFxPrompt);
@@ -167,7 +175,8 @@ public class DemoData implements ApplicationRunner {
         Event event = new Event().setSessionId("demo-session").setRequestId(requestId).setUserId(user.getUserId())
                 .setRequestTimestamp(requested).setRequestMessage(scenario.prompt());
         if (!fundAccounting) {
-            event.setRequestToLLMTimestamp(sentToLlm).setActiveConfigVersion(2L);
+            event.setRequestToLLMTimestamp(sentToLlm)
+                    .setActiveConfigVersion(index < EVENTS_SINCE_THE_ACTIVE_FX_PROMPT ? ACTIVE_FX_PROMPT : FIRST_FX_PROMPT);
         }
         switch (scenario.outcome()) {
             case SUCCESS -> event.setResponseFromLLM(VOLUME_SQL).setResponseFromLLMTimestamp(llmAnswered)

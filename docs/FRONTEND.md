@@ -72,7 +72,7 @@ Pointing at a stage or at a step shows what it received and returned. The emphas
 
 | Section | Functions |
 |---|---|
-| Prompts | The domains with their active version and data service. For the selected domain: all versions with status, text, author and date; "New version", "Edit", "Set as active" and "Delete". The active version cannot be deleted. |
+| Prompts | The domains with their active version and data service. For the selected domain: all versions with status, text, author and date; "New version", "Edit", "Set as active" and "Delete". A version that requests have used is marked "Used by requests". It keeps its text and cannot be deleted; "Edit" opens its text and saves the changes as a new version, proposed as the active one when the edited version is active. A version that no request has used is edited in place. The active version cannot be deleted. |
 | Users and roles | Users with LAN ID, name, permissions and status; add, edit, disable and enable. Role mappings; add, edit and delete. |
 | Metrics | For a period: prompts, failed requests, failure percentage and the 95th percentile of the response time in total, per day, per user and per domain, the 95th percentile of AI Lab and of the data service, and the most recent failed requests. |
 

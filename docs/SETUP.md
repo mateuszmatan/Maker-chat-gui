@@ -201,7 +201,7 @@ The command installs the frontend dependencies, builds the Angular application w
 | Component | Replacement in the profile `outside` |
 |---|---|
 | Audit database | H2 in memory. The tables are created from the entity classes at start-up and are lost when the application stops. |
-| Reference and demonstration data | Two domains, prompt versions, role mappings, four users and 66 events of the last two weeks with every kind of outcome |
+| Reference and demonstration data | Two domains, prompt versions that are active, used by earlier requests or not yet used, role mappings, four users and 66 events of the last two weeks with every kind of outcome |
 | Single sign-on | Every request is signed in as the user `LOCAL01` with the permissions `admin` and `gpm` |
 | AI Lab | Local stand-in under `/outside/ai-lab` |
 | Data service | Local stand-in under `/outside/kdb/query` |

@@ -18,6 +18,7 @@ export interface PromptVersion {
     version: number;
     prompt: string;
     active: boolean;
+    used: boolean;
     createdBy: string | null;
     createdTimestamp: string | null;
     updatedBy: string | null;

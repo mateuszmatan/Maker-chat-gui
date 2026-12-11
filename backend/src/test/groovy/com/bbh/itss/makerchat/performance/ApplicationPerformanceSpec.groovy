@@ -147,6 +147,22 @@ class ApplicationPerformanceSpec extends ApplicationSpecification {
         percentile95(durations) < 5_000
     }
 
+    def "the prompt versions are listed with their use in an audit log of 20 000 events with a 95th percentile under 1 second"() {
+        given:
+        signInAsAdministrator()
+        def prompts = "/api/admin/domains/${FOREIGN_EXCHANGE}/prompts"
+
+        when:
+        def versions = getJson(prompts)
+        def durations = timed(40) { getJson(prompts) }
+        println "prompt versions: p95=${percentile95(durations)} ms, max=${durations.max()} ms over ${durations.size()} calls"
+
+        then:
+        versions*.version == [1]
+        versions*.used == [true]
+        percentile95(durations) < 1_000
+    }
+
     def "an answer of 5 000 rows is cut to the first rows for the chat and for the event details"() {
         given:
         services.everyTradeRows = ROWS_OF_THE_LARGE_ANSWER

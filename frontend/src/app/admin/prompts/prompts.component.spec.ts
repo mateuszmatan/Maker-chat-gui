@@ -22,13 +22,15 @@ describe('PromptsComponent', () => {
         {id: 3, name: 'Fund Accounting', activeVersion: null, backend: null},
     ];
     const version = (overrides: Partial<PromptVersion>): PromptVersion => ({
-        id: 10, domainId: 2, version: 1, prompt: 'First prompt', active: false, createdBy: 'A100001',
+        id: 10, domainId: 2, version: 1, prompt: 'First prompt', active: false, used: false, createdBy: 'A100001',
         createdTimestamp: '2026-12-01T10:00:00', updatedBy: null, updatedTimestamp: '2026-12-01T10:00:00', ...overrides,
     });
     const fxVersions = [
-        version({id: 11, version: 2, prompt: 'Active prompt', active: true, updatedBy: 'A100002', updatedTimestamp: '2026-12-03T09:30:00'}),
+        version({id: 11, version: 2, prompt: 'Active prompt', active: true, used: true, updatedBy: 'A100002', updatedTimestamp: '2026-12-03T09:30:00'}),
         version({}),
     ];
+    const refusedWith = (status: number, detail: string) =>
+        throwError(() => new HttpErrorResponse({status, error: {detail}}));
 
     const buttonNamed = (name: string): HTMLButtonElement =>
         Array.from(page.querySelectorAll('button')).find(button => button.textContent?.trim() === name) as HTMLButtonElement;
@@ -92,16 +94,89 @@ describe('PromptsComponent', () => {
         component.selectDomain(domains[1]);
         component.startNewVersion();
 
-        expect(component.editor()).toEqual({alreadyActive: false, prompt: '', activate: true});
+        expect(component.editor()).toEqual({prompt: '', activate: true});
     });
 
-    it('edits the text of an existing version', () => {
+    it('edits the text of a version that no request has used', () => {
         component.startEditing(fxVersions[1]);
+        fixture.detectChanges();
+
+        expect(page.querySelector('.modal-title')?.textContent).toBe('Edit prompt version 1');
+        expect(page.querySelector('.prompts__editor-note')).toBeNull();
+
         component.updateEditor({prompt: 'Corrected prompt'});
+        buttonNamed('Save changes').click();
+
+        expect(api.editPrompt).toHaveBeenCalledWith(10, {prompt: 'Corrected prompt', activate: false});
+        expect(api.addPrompt).not.toHaveBeenCalled();
+    });
+
+    it('states in the editor of an unused active version that the change takes effect at once', () => {
+        api.promptVersions.and.returnValue(of([version({id: 11, version: 2, active: true}), version({})]));
+        component.selectDomain(domains[0]);
+        component.startEditing(component.versions()[0]);
+        fixture.detectChanges();
+
+        expect(page.querySelector('.modal-title')?.textContent).toBe('Edit prompt version 2');
+        expect(page.querySelector('.prompts__editor-footer')?.textContent).toContain('The change takes effect for the next request.');
+        expect(page.querySelector('.prompts__editor-footer input')).toBeNull();
+    });
+
+    it('marks the versions that requests have used and does not offer to delete them', () => {
+        const rows = page.querySelectorAll('tbody tr');
+
+        expect(rows[0].querySelector('.prompts__used')?.textContent).toBe('Used by requests');
+        expect(rows[1].querySelector('.prompts__used')).toBeNull();
+        expect(component.deletionRefusal(fxVersions[0])).toBe('A version that has been used by requests cannot be deleted.');
+        expect(component.deletionRefusal(version({active: true})))
+            .toBe('The active version cannot be deleted. Activate another version first.');
+        expect(component.deletionRefusal(fxVersions[1])).toBeUndefined();
+    });
+
+    it('saves the changes to a used version as a new version and proposes to make it the active one', () => {
+        component.startEditing(fxVersions[0]);
+        fixture.detectChanges();
+
+        expect(page.querySelector('.modal-title')?.textContent).toBe('New prompt version based on version 2');
+        expect(page.querySelector('.prompts__editor-note')?.textContent)
+            .toBe('Version 2 has been used by requests and keeps its text. Your changes are saved as a new version.');
+        expect(page.querySelector('.prompts__editor-footer input')).not.toBeNull();
+        expect(component.editor()?.activate).toBeTrue();
+
+        component.updateEditor({prompt: 'Corrected prompt'});
+        buttonNamed('Save as new version').click();
+
+        expect(api.addPrompt).toHaveBeenCalledWith(2, {prompt: 'Corrected prompt', activate: true});
+        expect(api.editPrompt).not.toHaveBeenCalled();
+        expect(component.editor()).toBeUndefined();
+    });
+
+    it('does not propose to activate the new version when the used version is not the active one', () => {
+        api.promptVersions.and.returnValue(of([fxVersions[0], version({used: true})]));
+        component.selectDomain(domains[0]);
+        component.startEditing(component.versions()[1]);
         component.save();
 
-        expect(component.editorTitle({id: 10, version: 1, alreadyActive: false, prompt: '', activate: false})).toBe('Edit prompt version 1');
-        expect(api.editPrompt).toHaveBeenCalledWith(10, {prompt: 'Corrected prompt', activate: false});
+        expect(api.addPrompt).toHaveBeenCalledWith(2, {prompt: 'First prompt', activate: false});
+    });
+
+    it('switches to saving a new version when the version was used while it was being edited', () => {
+        component.startEditing(fxVersions[1]);
+        component.updateEditor({prompt: 'Corrected prompt'});
+        api.editPrompt.and.returnValue(refusedWith(409, 'Prompt version 1 has been used by requests and cannot be changed.'));
+        api.promptVersions.and.returnValue(of([fxVersions[0], version({used: true})]));
+
+        component.save();
+        fixture.detectChanges();
+
+        expect(notifications.notifyError)
+            .toHaveBeenCalledWith('Prompt versions', 'Prompt version 1 has been used by requests and cannot be changed.');
+        expect(component.editor()?.prompt).toBe('Corrected prompt');
+        expect(page.querySelector('.modal-title')?.textContent).toBe('New prompt version based on version 1');
+
+        buttonNamed('Save as new version').click();
+
+        expect(api.addPrompt).toHaveBeenCalledWith(2, {prompt: 'Corrected prompt', activate: false});
     });
 
     it('does not save an empty prompt', () => {
@@ -150,14 +225,26 @@ describe('PromptsComponent', () => {
         expect(component.history()[0].date).toBe('12/03/2026 09:30');
     });
 
-    it('reports the reason given by the backend when a change is refused', () => {
-        api.deletePrompt.and.returnValue(throwError(() =>
-            new HttpErrorResponse({status: 409, error: {detail: 'The active prompt cannot be deleted.'}})));
+    it('reports the reason given by the backend when a change is refused and reads the versions again', () => {
+        api.deletePrompt.and.returnValue(refusedWith(409, 'Prompt version 1 has been used by requests and cannot be deleted.'));
+        component.deletionCandidateId.set(10);
 
-        component.remove(fxVersions[0]);
+        component.remove(fxVersions[1]);
 
-        expect(notifications.notifyError).toHaveBeenCalledWith('Prompt versions', 'The active prompt cannot be deleted.');
+        expect(notifications.notifyError)
+            .toHaveBeenCalledWith('Prompt versions', 'Prompt version 1 has been used by requests and cannot be deleted.');
         expect(component.busy()).toBeFalse();
+        expect(component.deletionCandidateId()).toBeUndefined();
+        expect(api.domains).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the list as it is when a change fails for another reason', () => {
+        api.activatePrompt.and.returnValue(refusedWith(500, 'The database is not available.'));
+
+        component.activate(fxVersions[1]);
+
+        expect(notifications.notifyError).toHaveBeenCalledWith('Prompt versions', 'The database is not available.');
+        expect(api.domains).toHaveBeenCalledTimes(1);
     });
 
     it('reports a problem when domains or versions cannot be loaded', () => {

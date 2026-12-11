@@ -86,7 +86,7 @@ class ChatRequestServiceSpec extends Specification {
         def response = service.processChatRequest(request)
 
         then:
-        1 * ai.translatePromptToQuery("Which pairs traded in 2026?", FX) >> SQL
+        1 * ai.translatePromptToQuery("Which pairs traded in 2026?", FX, 4L) >> SQL
         1 * kdb.querySql(DATA_SERVICE, SQL, "req-41") >> answer
         1 * audit.recordChatAuditResponseFromLLM(41L, SQL)
         1 * audit.recordChatAuditResult(41L, answer)
@@ -107,10 +107,29 @@ class ChatRequestServiceSpec extends Specification {
         response.dataTable().dataTableDetails().rows == [[currency_pair: "EURUSD"], [currency_pair: "USDJPY"]]
     }
 
+    def "the prompt version is recorded with the event before the question is sent with the prompt of that version"() {
+        given:
+        def request = question("Which pairs traded in 2026?")
+
+        when:
+        service.processChatRequest(request)
+
+        then:
+        1 * audit.recordChatAuditStages({ Event recorded ->
+            recorded.activeConfigVersion == 4L && recorded.userDomainMapId == 77L && !recorded.requestToLLMTimestamp
+        })
+
+        then:
+        1 * ai.translatePromptToQuery("Which pairs traded in 2026?", FX, 4L) >> SQL
+
+        then:
+        1 * audit.recordChatAuditStages(event)
+    }
+
     def "an answer without columns and rows is returned as an empty table"() {
         given:
         def request = question("Which pairs traded in 2026?")
-        ai.translatePromptToQuery(_, _) >> SQL
+        ai.translatePromptToQuery(_, _, _) >> SQL
         kdb.querySql(_, _, _) >> new KdbResponse()
 
         when:
@@ -125,7 +144,7 @@ class ChatRequestServiceSpec extends Specification {
     def "a failure of the AI service is shown with its reason and nothing is sent to the data service"() {
         given:
         def request = question("Which pairs traded in 2026?")
-        ai.translatePromptToQuery(_, _) >> { throw AiLabException.fromHttpStatus(503, "maintenance") }
+        ai.translatePromptToQuery(_, _, _) >> { throw AiLabException.fromHttpStatus(503, "maintenance") }
 
         when:
         def response = service.processChatRequest(request)
@@ -133,7 +152,7 @@ class ChatRequestServiceSpec extends Specification {
         then:
         0 * kdb._
         1 * audit.recordChatAuditResult(41L, AI_SERVICE_UNAVAILABLE)
-        1 * audit.recordChatAuditStages(event)
+        2 * audit.recordChatAuditStages(event)
 
         and:
         response.message() == AI_SERVICE_UNAVAILABLE
@@ -145,7 +164,7 @@ class ChatRequestServiceSpec extends Specification {
     def "an answer of the language model that is #description is explained to the user"() {
         given:
         def request = question("Delete the trades of yesterday")
-        ai.translatePromptToQuery(_, _) >> modelAnswer
+        ai.translatePromptToQuery(_, _, _) >> modelAnswer
 
         when:
         def response = service.processChatRequest(request)
@@ -170,7 +189,7 @@ class ChatRequestServiceSpec extends Specification {
         given:
         def unsupported = "SELECT currency_pair FROM fx_trades FETCH FIRST 5 ROWS ONLY"
         def request = question("Top five pairs in 2026")
-        ai.translatePromptToQuery(_, _) >> unsupported
+        ai.translatePromptToQuery(_, _, _) >> unsupported
 
         when:
         def response = service.processChatRequest(request)
@@ -186,7 +205,7 @@ class ChatRequestServiceSpec extends Specification {
     def "a data service failure caused by #description keeps the generated SQL in the answer"() {
         given:
         def request = question("Which pairs traded in 2026?")
-        ai.translatePromptToQuery(_, _) >> SQL
+        ai.translatePromptToQuery(_, _, _) >> SQL
         kdb.querySql(DATA_SERVICE, SQL, "req-41") >> { throw failure }
 
         when:
@@ -212,7 +231,7 @@ class ChatRequestServiceSpec extends Specification {
     def "a data service that answers nothing is reported as a failure"() {
         given:
         def request = question("Which pairs traded in 2026?")
-        ai.translatePromptToQuery(_, _) >> SQL
+        ai.translatePromptToQuery(_, _, _) >> SQL
         kdb.querySql(_, _, _) >> null
 
         expect:
@@ -222,7 +241,7 @@ class ChatRequestServiceSpec extends Specification {
     def "a failing audit does not turn a successful answer into an error"() {
         given:
         def request = question("Which pairs traded in 2026?")
-        ai.translatePromptToQuery(_, _) >> SQL
+        ai.translatePromptToQuery(_, _, _) >> SQL
         kdb.querySql(_, _, _) >> new KdbResponse(columns: ["currency_pair"], dataTable: [[currency_pair: "EURUSD"]], executedSql: SQL)
         audit.recordChatAuditResponseFromLLM(_, _) >> { throw new IllegalStateException("audit database is down") }
         audit.recordChatAuditResult(_, _) >> { throw new IllegalStateException("audit database is down") }

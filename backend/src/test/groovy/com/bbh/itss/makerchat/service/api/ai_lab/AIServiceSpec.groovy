@@ -13,13 +13,13 @@ class AIServiceSpec extends Specification {
     def prompts = Mock(PromptAdminService)
     def service = new AIService(Mock(AIDomainFileService), aiApi, Mock(SplunkLogger), prompts)
 
-    def "the active prompt of the domain is sent as the system prompt"() {
+    def "the prompt of the version recorded for the request is sent as the system prompt"() {
         given:
-        prompts.activePrompt(2L) >> Optional.of("Answer FX questions with one SQL statement")
+        prompts.promptText(2L, 4L) >> Optional.of("Answer FX questions with one SQL statement")
         AIRequest sent = null
 
         when:
-        def answer = service.translatePromptToQuery("Total volume in 2026?", 2L)
+        def answer = service.translatePromptToQuery("Total volume in 2026?", 2L, 4L)
 
         then:
         1 * aiApi.callAIApi(_ as AIRequest) >> { AIRequest request ->
@@ -36,7 +36,7 @@ class AIServiceSpec extends Specification {
 
     def "the built-in prompt is used for a domain without an active prompt"() {
         given:
-        prompts.activePrompt(null) >> Optional.empty()
+        prompts.promptText(null, null) >> Optional.empty()
         AIRequest sent = null
 
         when:
@@ -52,7 +52,7 @@ class AIServiceSpec extends Specification {
 
     def "an empty question is answered without calling the AI service"() {
         when:
-        def answer = service.translatePromptToQuery(question, 2L)
+        def answer = service.translatePromptToQuery(question, 2L, 4L)
 
         then:
         answer == ""
@@ -64,12 +64,12 @@ class AIServiceSpec extends Specification {
 
     def "a failure reported by the AI service is passed on unchanged"() {
         given:
-        prompts.activePrompt(2L) >> Optional.empty()
+        prompts.promptText(2L, 4L) >> Optional.empty()
         def unavailable = AiLabException.fromHttpStatus(503, "maintenance")
         aiApi.callAIApi(_) >> { throw unavailable }
 
         when:
-        service.translatePromptToQuery("Total volume in 2026?", 2L)
+        service.translatePromptToQuery("Total volume in 2026?", 2L, 4L)
 
         then:
         def failure = thrown(AiLabException)
@@ -78,11 +78,11 @@ class AIServiceSpec extends Specification {
 
     def "any other failure is reported as an unexpected AI service failure"() {
         given:
-        prompts.activePrompt(2L) >> Optional.empty()
+        prompts.promptText(2L, 4L) >> Optional.empty()
         aiApi.callAIApi(_) >> { throw new IllegalArgumentException("request could not be serialised") }
 
         when:
-        service.translatePromptToQuery("Total volume in 2026?", 2L)
+        service.translatePromptToQuery("Total volume in 2026?", 2L, 4L)
 
         then:
         def failure = thrown(AiLabException)

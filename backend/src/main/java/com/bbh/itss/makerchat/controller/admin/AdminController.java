@@ -44,7 +44,7 @@ public class AdminController {
         return prompts.domains();
     }
 
-    @Operation(summary = "All prompt versions of a domain, newest first")
+    @Operation(summary = "All prompt versions of a domain, newest first, each marked as used when a request refers to it")
     @GetMapping("/domains/{domainId}/prompts")
     public List<PromptVersion> versions(@PathVariable Long domainId) {
         return prompts.versions(domainId);
@@ -56,7 +56,7 @@ public class AdminController {
         return prompts.add(domainId, request);
     }
 
-    @Operation(summary = "Edit the text of a prompt version")
+    @Operation(summary = "Edit the text of a prompt version that no request has used")
     @PutMapping("/prompts/{id}")
     public PromptVersion editPrompt(@PathVariable Long id, @Valid @RequestBody PromptRequest request) {
         return prompts.edit(id, request);
@@ -68,7 +68,7 @@ public class AdminController {
         return prompts.activate(id);
     }
 
-    @Operation(summary = "Delete a prompt version that is not active")
+    @Operation(summary = "Delete a prompt version that is neither active nor used by a request")
     @DeleteMapping("/prompts/{id}")
     public void deletePrompt(@PathVariable Long id) {
         prompts.delete(id);

@@ -140,10 +140,14 @@ class ApplicationSmokeSpec extends ApplicationSpecification {
         def answer = ask(QUESTION)
         signInAsProductionManager()
         def details = getJson("/api/gpm/events/${answer.eventId}")
+        signInAsAdministrator()
+        def versionsAfterTheQuestion = getJson("/api/admin/domains/${FOREIGN_EXCHANGE}/prompts")
 
         then:
         services.aiLabCalls.last().json.params.system_prompt == SECOND_PROMPT
         details.path[3].label == 'Sends the question and system prompt version 2'
+        versions*.used == [false, false]
+        versionsAfterTheQuestion*.used == [true, false]
     }
 
     def "an administrator disables a user and the user can no longer ask questions"() {

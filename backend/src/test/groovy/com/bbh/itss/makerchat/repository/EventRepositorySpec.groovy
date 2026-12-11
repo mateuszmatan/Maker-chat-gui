@@ -2,10 +2,12 @@ package com.bbh.itss.makerchat.repository
 
 
 import com.bbh.itss.makerchat.entity.Event
+import com.bbh.itss.makerchat.entity.chat.ChatGroup
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration
 import org.springframework.boot.autoconfigure.domain.EntityScan
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
+import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.ContextConfiguration
 import spock.lang.Specification
@@ -21,6 +23,9 @@ class EventRepositorySpec extends Specification {
 
     @Autowired
     EventRepository eventRepository
+
+    @Autowired
+    TestEntityManager entityManager
 
     def setup() {
         def event = new Event()
@@ -51,5 +56,36 @@ class EventRepositorySpec extends Specification {
 
         then: "event should not be present"
         !result.isPresent()
+    }
+
+    def "findUsedConfigVersions - returns the prompt versions that the events of the domain refer to"() {
+        given:
+        storeEvent(2L, 1L)
+        storeEvent(2L, 1L)
+        storeEvent(2L, 3L)
+        storeEvent(2L, null)
+        storeEvent(3L, 7L)
+
+        expect:
+        eventRepository.findUsedConfigVersions(2L) == [1L, 3L] as Set
+        eventRepository.findUsedConfigVersions(3L) == [7L] as Set
+        eventRepository.findUsedConfigVersions(4L).isEmpty()
+    }
+
+    def "existsByChatGroupDomainIdAndActiveConfigVersion - tells whether an event of the domain refers to the prompt version"() {
+        given:
+        storeEvent(2L, 1L)
+        storeEvent(3L, 7L)
+
+        expect:
+        eventRepository.existsByChatGroupDomainIdAndActiveConfigVersion(2L, 1L)
+        !eventRepository.existsByChatGroupDomainIdAndActiveConfigVersion(2L, 7L)
+        !eventRepository.existsByChatGroupDomainIdAndActiveConfigVersion(3L, 1L)
+    }
+
+    private void storeEvent(Long domainId, Long promptVersion) {
+        def chat = entityManager.persist(new ChatGroup(domainId: domainId, groupName: "chat", createdTimestamp: LocalDateTime.now()))
+        eventRepository.save(new Event(chatGroup: chat, sessionId: "session", requestId: UUID.randomUUID().toString(),
+                requestTimestamp: LocalDateTime.now(), activeConfigVersion: promptVersion))
     }
 }

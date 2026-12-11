@@ -58,7 +58,7 @@ The path of a question through all components, with the time of every step, is d
 |---|---|---|
 | Register the event | `ChatAuditService` | Creates the row in `FCT_EVENT_LOG` with a request identifier and the request timestamp. A first question opens a chat group; a follow-up question is added to its group. |
 | Select the route | `ChatRequestService`, `BackendProperties` | A domain with a registered data service takes the AI Lab route. The Fund Accounting domain is answered from prepared queries through IDF. Any other domain receives the message that no information is available. |
-| Select the prompt | `PromptAdminService.activePrompt` | The active prompt version of the domain. Without an active version, the prompt built into `AIService` is used. |
+| Select the prompt | `ChatRequestService`, `PromptAdminService.promptText` | The number of the active prompt version of the domain is read once and stored with the event before the question is sent. The text of that version goes to AI Lab. If no text is stored for it, the prompt built into `AIService` is used. |
 | Generate SQL | `AIService`, `AIApiService` | One call to AI Lab with the question and the system prompt. Failures are classified, see section 4.2. |
 | Check the SQL | `KdbSqlValidator` | A `SELECT` statement only, no data-modifying key word, no unresolved placeholder, no construct the database does not support. SQL that fails the check is not sent. |
 | Execute the SQL | `KDBSqlService` | Sends the SQL to the data service of the domain, see section 5 |
@@ -200,14 +200,15 @@ The Admin panel and the GPM view were built on the existing tables. They need no
 
 | Rule | Implementation |
 |---|---|
-| A new prompt is a new version | `add` stores the prompt with the next version number of the domain, which is the highest existing number plus one. The files of the latest configuration are carried over. |
+| A new prompt is a new version | `add` stores the prompt with the next version number of the domain: one more than the highest number among the stored versions and the versions that events refer to. The files of the latest configuration are carried over. |
 | One active version per domain | The number of the active version is the single value `ACTIVE_CONFIG_VERSION` of the domain in `DIM_DOMAIN_REGISTRY`. `activate` replaces it, so two versions of a domain can never be active together. |
-| Requests use the active version | Every call to AI Lab reads the active version at that moment. A change takes effect with the next question; no restart is needed. |
-| The version in use is recorded | The event stores the number of the version that was active when the question was asked. The GPM view shows it in the metadata of the event. |
+| Requests use the active version | Every request reads the number of the active version once and sends the text of that version to AI Lab. A change of the active version takes effect with the next question; no restart is needed. |
+| The version in use is recorded | The event stores the number of the version before the question is sent to AI Lab. The GPM view shows it in the metadata of the event. |
+| A used version keeps its text | A version is used as soon as an event refers to it, whatever the outcome of the request. `edit` and `delete` answer HTTP 409 for a used version, and the list of versions marks it with `used`. A changed text is stored with `add` as a new version; the Admin panel does this when a used version is edited. |
+| An unused version can be corrected | `edit` replaces the text of a version that no event refers to and records who changed it and when. `delete` removes such a version. |
 | The active version cannot be deleted | `delete` answers HTTP 409 for the active version. Another version must be activated first. |
-| A version can be corrected | `edit` replaces the text of a version and records who changed it and when. |
 
-Events refer to a prompt version by its number. Editing a version that has been in use therefore changes the text that earlier events point to, and the number of a deleted latest version is assigned again to the next new version. To keep the audit trail meaningful, add a new version instead of editing or deleting a version that has been active.
+An event refers to a prompt version by the domain of its chat group and the version number in `ACTIVE_CONFIG_VERSION`. A used version can be neither changed nor deleted, and its number is never assigned to another text. The version that an event points to therefore holds the text that was sent to AI Lab for that event. The rule is checked when a change is requested, and a version counts as used from the moment the event stores its number, which happens before the question is sent. An event without a version number, for example a question answered from the prepared Fund Accounting queries, does not mark a version as used.
 
 ## 9. Event list, event details and metrics
 

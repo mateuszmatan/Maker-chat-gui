@@ -281,7 +281,7 @@ In the Excel workbook, text that represents a number or a date is written as a n
 
 ## 5. Admin panel: prompts
 
-A domain has any number of prompt versions and exactly one active version. Every request to AI Lab carries the active version of the domain of the question.
+A domain has any number of prompt versions and exactly one active version. Every request to AI Lab carries the active version of the domain of the question, and the event of the request stores the number of that version. A version that an event refers to is a used version. It keeps its text: it can be neither changed nor deleted.
 
 ### 5.1 Types
 
@@ -303,6 +303,7 @@ A domain has any number of prompt versions and exactly one active version. Every
 | `version` | Version number within the domain, starting at 1 |
 | `prompt` | The system prompt |
 | `active` | `true` for the active version of the domain |
+| `used` | `true` when at least one event refers to the version |
 | `createdBy`, `createdTimestamp` | Author and time of creation |
 | `updatedBy`, `updatedTimestamp` | Author and time of the last change |
 
@@ -319,10 +320,10 @@ A domain has any number of prompt versions and exactly one active version. Every
 |---|---|---|---|
 | `GET /api/admin/domains` | | `DomainInfo[]` | |
 | `GET /api/admin/domains/{domainId}/prompts` | | `PromptVersion[]`, newest first | |
-| `POST /api/admin/domains/{domainId}/prompts` | `PromptRequest` | `PromptVersion` | The new version receives the next version number of the domain |
-| `PUT /api/admin/prompts/{id}` | `PromptRequest` | `PromptVersion` | Replaces the text of the version |
-| `PUT /api/admin/prompts/{id}/active` | | `PromptVersion` | The previously active version of the domain becomes inactive |
-| `DELETE /api/admin/prompts/{id}` | | empty | Not allowed for the active version |
+| `POST /api/admin/domains/{domainId}/prompts` | `PromptRequest` | `PromptVersion` | The new version receives the next version number of the domain. A number that events refer to is never assigned again. |
+| `PUT /api/admin/prompts/{id}` | `PromptRequest` | `PromptVersion` | Replaces the text of a version that is not used. To change the text of a used version, add a new version. |
+| `PUT /api/admin/prompts/{id}/active` | | `PromptVersion` | The previously active version of the domain becomes inactive. Allowed for used and unused versions. |
+| `DELETE /api/admin/prompts/{id}` | | empty | Not allowed for a used version and for the active version |
 
 ```bash
 curl -X POST https://<host>/api/admin/domains/2/prompts \
@@ -332,15 +333,16 @@ curl -X POST https://<host>/api/admin/domains/2/prompts \
 
 ```json
 {
-  "id": 4,
+  "id": 5,
   "domainId": 2,
-  "version": 3,
+  "version": 4,
   "prompt": "You are an ANSI SQL generator for the FX volume dataset. Answer with a single SELECT statement and always filter by a date range.",
   "active": true,
+  "used": false,
   "createdBy": "A100001",
-  "createdTimestamp": "2026-12-11T20:09:38.740055",
+  "createdTimestamp": "2026-12-11T21:34:23.064279",
   "updatedBy": null,
-  "updatedTimestamp": "2026-12-11T20:09:38.740072"
+  "updatedTimestamp": "2026-12-11T21:34:23.064299"
 }
 ```
 
@@ -348,7 +350,9 @@ curl -X POST https://<host>/api/admin/domains/2/prompts \
 |---|---|---|
 | `400 Bad Request` | `prompt must not be blank` | The prompt is missing or blank |
 | `404 Not Found` | `Domain <id> not found`, `Prompt version <id> not found` | Unknown domain or version |
-| `409 Conflict` | `The active prompt cannot be deleted. Activate another version first.` | Attempt to delete the active version |
+| `409 Conflict` | `Prompt version <number> has been used by requests and cannot be changed. Save the text as a new version instead.` | Attempt to edit a used version |
+| `409 Conflict` | `Prompt version <number> has been used by requests and cannot be deleted.` | Attempt to delete a used version |
+| `409 Conflict` | `The active prompt cannot be deleted. Activate another version first.` | Attempt to delete the active version that is not used |
 
 ## 6. Admin panel: users and roles
 

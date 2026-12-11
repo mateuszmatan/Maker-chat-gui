@@ -1,3 +1,4 @@
+import {HttpStatusCode} from '@angular/common/http';
 import {Component, computed, inject, OnInit, signal} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {V6OtherComponentsModule, V6TooltipModule} from '@v6/v6-other-components';
@@ -10,9 +11,7 @@ import {apiErrorDetail} from '../../shared/format';
 import {ModalComponent} from '../../shared/modal/modal.component';
 
 interface PromptEditor {
-    id?: number;
-    version?: number;
-    alreadyActive: boolean;
+    versionId?: number;
     prompt: string;
     activate: boolean;
 }
@@ -44,6 +43,8 @@ export class PromptsComponent implements OnInit {
 
     readonly selectedDomain = computed(() => this.domains().find(domain => domain.id === this.selectedDomainId()));
     readonly activeVersion = computed(() => this.versions().find(version => version.active));
+    readonly editedVersion = computed(() => this.versions().find(version => version.id === this.editor()?.versionId));
+    readonly editedInPlace = computed(() => this.editedVersion()?.used === false);
     readonly history = computed(() => this.versions()
         .flatMap(version => this.historyOf(version))
         .sort((earlier, later) => later.date.localeCompare(earlier.date))
@@ -62,26 +63,30 @@ export class PromptsComponent implements OnInit {
 
     startNewVersion(): void {
         const active = this.activeVersion();
-        this.editor.set({alreadyActive: false, prompt: active?.prompt ?? '', activate: !active});
+        this.editor.set({prompt: active?.prompt ?? '', activate: !active});
     }
 
     startEditing(version: PromptVersion): void {
-        this.editor.set({
-            id: version.id,
-            version: version.version,
-            alreadyActive: version.active,
-            prompt: version.prompt,
-            activate: false,
-        });
+        this.editor.set({versionId: version.id, prompt: version.prompt, activate: version.used && version.active});
     }
 
     updateEditor(change: Partial<PromptEditor>): void {
         this.editor.update(editor => editor && {...editor, ...change});
     }
 
-    editorTitle(editor: PromptEditor): string {
-        return editor.id === undefined ? `New prompt version for ${this.selectedDomain()?.name ?? 'the domain'}`
-            : `Edit prompt version ${editor.version}`;
+    editorTitle(): string {
+        const edited = this.editedVersion();
+        if (!edited) {
+            return `New prompt version for ${this.selectedDomain()?.name ?? 'the domain'}`;
+        }
+        return edited.used ? `New prompt version based on version ${edited.version}` : `Edit prompt version ${edited.version}`;
+    }
+
+    deletionRefusal(version: PromptVersion): string | undefined {
+        if (version.used) {
+            return 'A version that has been used by requests cannot be deleted.';
+        }
+        return version.active ? 'The active version cannot be deleted. Activate another version first.' : undefined;
     }
 
     save(): void {
@@ -91,7 +96,8 @@ export class PromptsComponent implements OnInit {
             return;
         }
         const request = {prompt: editor.prompt, activate: editor.activate};
-        this.run(editor.id === undefined ? this.api.addPrompt(domainId, request) : this.api.editPrompt(editor.id, request),
+        const edited = this.editedVersion();
+        this.run(edited && !edited.used ? this.api.editPrompt(edited.id, request) : this.api.addPrompt(domainId, request),
             'The prompt could not be saved.', () => this.editor.set(undefined));
     }
 
@@ -119,6 +125,10 @@ export class PromptsComponent implements OnInit {
             error: failure => {
                 this.busy.set(false);
                 this.notifications.notifyError('Prompt versions', apiErrorDetail(failure, failureMessage));
+                if (failure.status === HttpStatusCode.Conflict) {
+                    this.deletionCandidateId.set(undefined);
+                    this.loadDomains();
+                }
             },
         });
     }

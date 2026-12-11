@@ -43,6 +43,11 @@
     background: var(--app-surface);
 }
 
+.prompts__used {
+    margin-top: 4px;
+    white-space: nowrap;
+}
+
 .prompts__prompt-column {
     width: 45%;
     min-width: 220px;
@@ -78,6 +83,14 @@
 .prompts__editor {
     font-family: Consolas, 'Courier New', monospace;
     font-size: 0.85rem;
+}
+
+.prompts__editor-note {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border-left: 3px solid var(--app-blue);
+    background: var(--app-surface);
+    color: var(--app-text);
 }
 
 .prompts__editor-footer {

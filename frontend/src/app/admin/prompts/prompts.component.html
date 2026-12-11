@@ -24,7 +24,7 @@
             <div class="app-toolbar">
                 <div>
                     <h2 class="app-section-title">{{ domain.name }}</h2>
-                    <p class="app-hint">A new prompt is stored under the next version number. Exactly one version is active and is used for all requests in this domain.</p>
+                    <p class="app-hint">A new prompt is stored under the next version number. Exactly one version is active and is used for all requests in this domain. A version that has been used by requests keeps its text, so editing it saves a new version.</p>
                 </div>
                 <button type="button" class="btn btn-primary" (click)="startNewVersion()">New version</button>
             </div>
@@ -51,6 +51,9 @@
                                     } @else {
                                         <span class="app-status app-status--skipped">Inactive</span>
                                     }
+                                    @if (version.used) {
+                                        <div class="app-hint prompts__used">Used by requests</div>
+                                    }
                                 </td>
                                 <td class="prompts__prompt-column">
                                     <div class="prompts__prompt" [class.prompts__prompt--expanded]="expandedVersionId() === version.id">{{ version.prompt }}</div>
@@ -75,9 +78,12 @@
                                         @if (!version.active) {
                                             <button type="button" class="btn btn-secondary btn-sm" [disabled]="busy()" (click)="activate(version)">Set as active</button>
                                         }
-                                        <button type="button" class="btn btn-secondary btn-sm" (click)="startEditing(version)">Edit</button>
-                                        <span v6Tooltip="The active version cannot be deleted. Activate another version first." [v6TooltipDisabled]="!version.active">
-                                            <button type="button" class="btn btn-secondary btn-sm" [disabled]="version.active" (click)="deletionCandidateId.set(version.id)">Delete</button>
+                                        @let deletionRefused = deletionRefusal(version);
+                                        <button type="button" class="btn btn-secondary btn-sm"
+                                                v6Tooltip="This version has been used by requests. Your changes are saved as a new version." [v6TooltipDisabled]="!version.used"
+                                                (click)="startEditing(version)">Edit</button>
+                                        <span [v6Tooltip]="deletionRefused ?? ''" [v6TooltipDisabled]="!deletionRefused">
+                                            <button type="button" class="btn btn-secondary btn-sm" [disabled]="!!deletionRefused" (click)="deletionCandidateId.set(version.id)">Delete</button>
                                         </span>
                                     }
                                 </td>
@@ -99,25 +105,28 @@
 </div>
 
 @if (editor(); as editing) {
-    <app-modal [title]="editorTitle(editing)" [wide]="true" (closed)="editor.set(undefined)">
+    <app-modal [title]="editorTitle()" [wide]="true" (closed)="editor.set(undefined)">
+        @if (editedVersion()?.used) {
+            <p class="prompts__editor-note">Version {{ editedVersion()?.version }} has been used by requests and keeps its text. Your changes are saved as a new version.</p>
+        }
         <label class="form-label" for="prompt-text">System prompt</label>
         <textarea id="prompt-text" class="form-control prompts__editor" rows="16"
                   [ngModel]="editing.prompt" (ngModelChange)="updateEditor({prompt: $event})"></textarea>
         <div class="prompts__editor-footer">
             <span class="app-hint">{{ editing.prompt.length }} characters</span>
-            @if (!editing.alreadyActive) {
+            @if (editedInPlace() && editedVersion()?.active) {
+                <span class="app-hint">This is the active version. The change takes effect for the next request.</span>
+            } @else {
                 <label class="form-check">
                     <input type="checkbox" class="form-check-input"
                            [ngModel]="editing.activate" (ngModelChange)="updateEditor({activate: $event})"/>
                     <span class="form-check-label">Set as the active version of this domain</span>
                 </label>
-            } @else {
-                <span class="app-hint">This is the active version. The change takes effect for the next request.</span>
             }
         </div>
         <button modalFooter type="button" class="btn btn-secondary" (click)="editor.set(undefined)">Cancel</button>
         <button modalFooter type="button" class="btn btn-primary" [disabled]="busy() || !editing.prompt.trim()" (click)="save()">
-            {{ editing.id === undefined ? 'Save as new version' : 'Save changes' }}
+            {{ editedInPlace() ? 'Save changes' : 'Save as new version' }}
         </button>
     </app-modal>
 }

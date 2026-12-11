@@ -15,7 +15,7 @@ public final class AdminDtos {
 
     public record DomainInfo(Long id, String name, Long activeVersion, String backend) {}
 
-    public record PromptVersion(Long id, Long domainId, Long version, String prompt, boolean active,
+    public record PromptVersion(Long id, Long domainId, Long version, String prompt, boolean active, boolean used,
                                 String createdBy, LocalDateTime createdTimestamp,
                                 String updatedBy, LocalDateTime updatedTimestamp) {}
 

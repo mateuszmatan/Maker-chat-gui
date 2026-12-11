@@ -135,6 +135,7 @@ public class ChatRequestService {
         event.setActiveConfigVersion(domainRegistryRepository.findByDomainId(domainId).getActiveConfigVersion());
         String currentLanId = userService.findOrCreateUserProfile().getUserLanId();
         event.setUserDomainMapId(userDomainContextService.getContextByLanId(currentLanId).mapId());
+        auditStages(event);
         event.setRequestToLLMTimestamp(now());
 
         Long eventId = event.getEventId();
@@ -142,7 +143,7 @@ public class ChatRequestService {
 
         String response;
         try {
-            response = aiService.translatePromptToQuery(question, domainId);
+            response = aiService.translatePromptToQuery(question, domainId, event.getActiveConfigVersion());
         } catch (AiLabException e) {
             log.error("SQL generation failed for Event ID: {} [{}]: {}", eventId, e.getReason(), e.getMessage());
             splunkLogger.it(SplunkEntry.take(new LogData().setMessage(

@@ -2,6 +2,7 @@ package com.bbh.itss.makerchat.regression
 
 import com.bbh.itss.makerchat.entity.Event
 import com.bbh.itss.makerchat.entity.chat.ChatGroup
+import com.bbh.itss.makerchat.entity.config.Config
 import com.bbh.itss.makerchat.support.ApplicationSpecification
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import org.springframework.transaction.annotation.Transactional
@@ -16,6 +17,7 @@ class AdministrationRegressionSpec extends ApplicationSpecification {
     static final String PROMPTS = "/api/admin/domains/${FOREIGN_EXCHANGE}/prompts"
     static final String SECOND_PROMPT = 'You generate ANSI SQL for the foreign exchange volume dataset. Always filter by a date range.'
     static final String THIRD_PROMPT = 'You generate ANSI SQL for the foreign exchange volume dataset. Never return more than 500 rows.'
+    static final String QUESTION = 'Which currency pairs had the highest volume last month?'
 
     def setup() {
         storeReferenceData()
@@ -64,7 +66,7 @@ class AdministrationRegressionSpec extends ApplicationSpecification {
         when:
         putJson("/api/admin/prompts/${first.id}/active")
         signIn(BUSINESS_USER)
-        ask('Which currency pairs had the highest volume last month?')
+        ask(QUESTION)
 
         then:
         services.aiLabCalls.last().json.params.system_prompt == FIRST_PROMPT
@@ -83,8 +85,89 @@ class AdministrationRegressionSpec extends ApplicationSpecification {
         edited.id == second.id
         edited.version == 2
         edited.updatedBy == ADMINISTRATOR
+        edited.updatedTimestamp == versions[0].updatedTimestamp
         versions*.prompt == [THIRD_PROMPT, FIRST_PROMPT]
         versions*.active == [false, true]
+        versions*.used == [false, false]
+    }
+
+    def "a version that a request has used keeps its text and cannot be deleted, also after another version became active"() {
+        given:
+        def first = getJson(PROMPTS).find { it.version == 1 }
+        def second = postJson(PROMPTS, [prompt: SECOND_PROMPT, activate: true])
+        signIn(BUSINESS_USER)
+        ask(QUESTION)
+        signInAsAdministrator()
+        putJson("/api/admin/prompts/${first.id}/active")
+
+        when:
+        def edit = send(MockMvcRequestBuilders.put("/api/admin/prompts/${second.id}"), [prompt: THIRD_PROMPT, activate: false])
+        def deletion = delete("/api/admin/prompts/${second.id}")
+        def versions = getJson(PROMPTS)
+
+        then:
+        edit.status == 409
+        edit.contentType == 'application/problem+json'
+        json(edit).detail == 'Prompt version 2 has been used by requests and cannot be changed. Save the text as a new version instead.'
+        deletion.status == 409
+        json(deletion).detail == 'Prompt version 2 has been used by requests and cannot be deleted.'
+        versions*.version == [2, 1]
+        versions*.used == [true, false]
+        versions*.prompt == [SECOND_PROMPT, FIRST_PROMPT]
+    }
+
+    def "a request that the AI service did not answer counts as use of the version"() {
+        given:
+        signIn(BUSINESS_USER)
+        def answer = ask('Average ticket size during the outage')
+        signInAsAdministrator()
+        def first = getJson(PROMPTS).find { it.version == 1 }
+
+        when:
+        def edit = send(MockMvcRequestBuilders.put("/api/admin/prompts/${first.id}"), [prompt: SECOND_PROMPT, activate: false])
+
+        then:
+        answer.message.startsWith('Error occurred while generating the SQL query: The AI service is temporarily unavailable')
+        first.used
+        edit.status == 409
+    }
+
+    def "the changes to a used version are saved as a new version, which can be activated at once"() {
+        given:
+        signIn(BUSINESS_USER)
+        ask(QUESTION)
+        signInAsAdministrator()
+
+        when:
+        def saved = postJson(PROMPTS, [prompt: SECOND_PROMPT, activate: true])
+        def versions = getJson(PROMPTS)
+
+        then:
+        saved.version == 2
+        saved.active
+        !saved.used
+        versions*.prompt == [SECOND_PROMPT, FIRST_PROMPT]
+        versions*.active == [true, false]
+        versions*.used == [false, true]
+    }
+
+    def "a new version never takes a number that requests refer to"() {
+        given:
+        def first = getJson(PROMPTS).find { it.version == 1 }
+        def second = postJson(PROMPTS, [prompt: SECOND_PROMPT, activate: true])
+        signIn(BUSINESS_USER)
+        ask(QUESTION)
+        signInAsAdministrator()
+        putJson("/api/admin/prompts/${first.id}/active")
+        entityManager.remove(entityManager.find(Config, second.id as Long))
+        entityManager.flush()
+
+        when:
+        def third = postJson(PROMPTS, [prompt: THIRD_PROMPT, activate: false])
+
+        then:
+        third.version == 3
+        getJson(PROMPTS)*.version == [3, 1]
     }
 
     def "the active version cannot be deleted and another version can"() {

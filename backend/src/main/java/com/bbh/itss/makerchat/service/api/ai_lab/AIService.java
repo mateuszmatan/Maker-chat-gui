@@ -29,10 +29,10 @@ public class AIService {
     private static final String JSON_OUTPUT_FORMAT_PROMPT = " Please answer only in such json format:  {\"sql\":\"\"}";
 
     public String translatePromptToQuery(String prompt) {
-        return translatePromptToQuery(prompt, null);
+        return translatePromptToQuery(prompt, null, null);
     }
 
-    public String translatePromptToQuery(String prompt, Long domainId) {
+    public String translatePromptToQuery(String prompt, Long domainId, Long promptVersion) {
         if (!StringUtils.hasText(prompt)) {
             log.warn("Received empty or null prompt");
             return "";
@@ -42,7 +42,7 @@ public class AIService {
         splunkLogger.it(SplunkEntry.take(new LogData()
                 .setMessage(String.format("Received prompt: %s", prompt))));
 
-        AIRequest request = buildAIRequest(prompt, domainId);
+        AIRequest request = buildAIRequest(prompt, domainId, promptVersion);
 
         try {
             log.info("Calling AI API for prompt '{}' and space '{}'", prompt, SPACE_CODE_BAT);
@@ -63,9 +63,9 @@ public class AIService {
         splunkLogger.it(SplunkEntry.take(new LogData().setMessage(errorMsg)));
     }
 
-    private AIRequest buildAIRequest(String prompt, Long domainId) {
-        String activeOrDefaultSystemPrompt = promptAdminService.activePrompt(domainId).orElse(SYSTEM_PROMPT_SQL);
+    private AIRequest buildAIRequest(String prompt, Long domainId, Long promptVersion) {
+        String storedOrDefaultSystemPrompt = promptAdminService.promptText(domainId, promptVersion).orElse(SYSTEM_PROMPT_SQL);
         return new AIRequest(AIService.WORKFLOW_SQL, AIService.SPACE_CODE_BAT,
-                new AIParams(prompt + JSON_OUTPUT_FORMAT_PROMPT, activeOrDefaultSystemPrompt));
+                new AIParams(prompt + JSON_OUTPUT_FORMAT_PROMPT, storedOrDefaultSystemPrompt));
     }
 }

@@ -11,6 +11,7 @@ import org.springframework.context.event.ContextClosedEvent
 
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -75,6 +76,7 @@ class ExternalServices implements Closeable {
     volatile long aiLabDelayMillis
     volatile long dataServiceDelayMillis
     volatile int everyTradeRows = 5_000
+    volatile CountDownLatch aiLabAnswerReleased
 
     private final HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.loopbackAddress, 0), 0)
 
@@ -99,6 +101,12 @@ class ExternalServices implements Closeable {
         aiLabDelayMillis = 0
         dataServiceDelayMillis = 0
         everyTradeRows = 5_000
+        aiLabAnswerReleased?.countDown()
+        aiLabAnswerReleased = null
+    }
+
+    CountDownLatch holdAiLabAnswer() {
+        aiLabAnswerReleased = new CountDownLatch(1)
     }
 
     @Override
@@ -109,6 +117,7 @@ class ExternalServices implements Closeable {
 
     private List aiLabAnswer(Call call) {
         sleep(aiLabDelayMillis)
+        aiLabAnswerReleased?.await(30, TimeUnit.SECONDS)
         def question = (call.json.params.prompt as String).toLowerCase(Locale.ROOT)
         if (question.contains('outage')) {
             return [503, AI_LAB_OUTAGE]

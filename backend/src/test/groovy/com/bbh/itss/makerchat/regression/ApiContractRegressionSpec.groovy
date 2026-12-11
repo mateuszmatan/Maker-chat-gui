@@ -61,7 +61,7 @@ class ApiContractRegressionSpec extends ApplicationSpecification {
         getJson('/api/access') == [lanId: ADMINISTRATOR, admin: true, gpm: true, disabled: false]
         getJson('/api/admin/domains')*.keySet().every { it == ['id', 'name', 'activeVersion', 'backend'] as Set }
         getJson("/api/admin/domains/${FOREIGN_EXCHANGE}/prompts")[0].keySet() ==
-                ['id', 'domainId', 'version', 'prompt', 'active', 'createdBy', 'createdTimestamp', 'updatedBy', 'updatedTimestamp'] as Set
+                ['id', 'domainId', 'version', 'prompt', 'active', 'used', 'createdBy', 'createdTimestamp', 'updatedBy', 'updatedTimestamp'] as Set
         getJson('/api/admin/users')[0].keySet() == ['id', 'lanId', 'name', 'permissions', 'disabled'] as Set
         getJson('/api/admin/roles')[0] == [id: getJson('/api/admin/roles')[0].id, role: FOREIGN_EXCHANGE_ROLE,
                                            configId: getJson("/api/admin/domains/${FOREIGN_EXCHANGE}/prompts")[0].id]
