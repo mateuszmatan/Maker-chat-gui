@@ -280,8 +280,6 @@ public class ChatRequestService {
             log.error("Invalid ChatRequest: request or question is null/empty.");
             splunkLogger.it(SplunkEntry.take(new LogData().setMessage("Invalid ChatRequest: request or question is null/empty.")));
             throw new IllegalArgumentException("ChatRequest and question must not be null or empty.");
-        } else if (request.domainId() != null) {
-            return;
         }
     }
 

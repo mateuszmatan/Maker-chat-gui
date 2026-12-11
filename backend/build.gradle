@@ -68,7 +68,7 @@ if (outsideBbh) {
 
     tasks.named('bootRun') {
         systemProperty 'spring.profiles.active', 'outside'
-        classpath += files(layout.buildDirectory.dir('outsideBbh/frontend')).builtBy(localFrontend)
+        classpath = files(layout.buildDirectory.dir('outsideBbh/frontend')).builtBy(localFrontend) + classpath
     }
 
     def standInClasses = ['com/bbh/itss/makerchat/outside/**', 'com/bbh/itss/makerchat/dlp/**',

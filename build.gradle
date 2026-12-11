@@ -144,6 +144,10 @@ project(':backend') {
         dependsOn ':frontend:copyToBackend'
     }
 
+    tasks.named('processResources') {
+        mustRunAfter ':frontend:copyToBackend'
+    }
+
     tasks.named('publish') {
         dependsOn ':backend:bootWar'
     }
