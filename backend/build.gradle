@@ -59,6 +59,25 @@ repositories {
 if (outsideBbh) {
     sourceSets.main.java.srcDir 'src/outsideBbh/java'
     sourceSets.main.resources.srcDir 'src/outsideBbh/resources'
+
+    def localFrontend = tasks.register('copyLocalFrontend', Sync) {
+        dependsOn ':frontend:buildAngular'
+        from "${project(':frontend').projectDir}/dist"
+        into layout.buildDirectory.dir('outsideBbh/frontend/static')
+    }
+
+    tasks.named('bootRun') {
+        systemProperty 'spring.profiles.active', 'outside'
+        classpath += files(layout.buildDirectory.dir('outsideBbh/frontend')).builtBy(localFrontend)
+    }
+
+    def standInClasses = ['com/bbh/itss/makerchat/outside/**', 'com/bbh/itss/makerchat/dlp/**',
+                          'com/bbh/securityrequest/**', 'com/bbh/ta/**']
+    tasks.withType(JacocoReport).configureEach {
+        classDirectories.setFrom(files(sourceSets.main.output.classesDirs.collect {
+            fileTree(dir: it, excludes: standInClasses)
+        }))
+    }
 }
 
 

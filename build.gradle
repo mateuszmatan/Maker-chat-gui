@@ -85,9 +85,8 @@ project(':frontend') {
         description = 'npm ci (uses package-lock.json)'
         workingDir = project.projectDir
         inputs.files("package.json", "package-lock.json")
-        def npmArgs = rootProject.ext.outsideBbh ? ['install', '--no-package-lock']
-                : [file('package-lock.json').exists() ? 'ci' : 'install']
-        commandLine = nmpCmd + npmArgs + ['--no-audit', '--no-fund', '--verbose']
+        def lockedOrFreshInstall = [file('package-lock.json').exists() ? 'ci' : 'install', '--no-audit', '--no-fund', '--verbose']
+        commandLine = nmpCmd + (rootProject.ext.outsideBbh ? ['run', 'install:local'] : lockedOrFreshInstall)
         outputs.dir("node_modules")
     }
 
@@ -98,11 +97,12 @@ project(':frontend') {
         description = 'Build Angular (production) using npx ng'
         workingDir = project.projectDir
         inputs.dir("src")
+        inputs.dir("local-v6")
         inputs.files("angular.json", "package.json", "package-lock.json")
-        def ngConfiguration = rootProject.ext.outsideBbh ? 'production,local' : 'production'
-        commandLine = npxCmd + ['ng', 'build', "--configuration=${ngConfiguration}"]
+        commandLine = rootProject.ext.outsideBbh ? nmpCmd + ['run', 'build:local']
+                : npxCmd + ['ng', 'build', '--configuration=production']
         outputs.dir("dist")
-        doFirst { logger.lifecycle("Executing: npx ng build --configuration=${ngConfiguration}") }
+        doFirst { logger.lifecycle("Executing: ${commandLine.join(' ')}") }
     }
 
     // Test Angular
@@ -111,8 +111,8 @@ project(':frontend') {
         group = 'verification'
         description = 'Run Angular unit tests headless via npx ng (ChromeHeadless)'
         workingDir = project.projectDir
-        commandLine = npxCmd + ['ng', 'test', '--watch=false', '--browsers=ChromeHeadless', '--code-coverage'] +
-                (rootProject.ext.outsideBbh ? ['--configuration=local'] : [])
+        commandLine = rootProject.ext.outsideBbh ? nmpCmd + ['run', 'test:local']
+                : npxCmd + ['ng', 'test', '--watch=false', '--browsers=ChromeHeadless', '--code-coverage']
         onlyIf {
             def chromeBin = System.getenv('CHROME_BIN')
             if (!chromeBin || !(new File(chromeBin)).exists()) {
@@ -121,7 +121,7 @@ project(':frontend') {
             }
             true
         }
-        doFirst { logger.lifecycle("Executing: npx ng test '--watch=false --browsers=ChromeHeadless --code-coverage") }
+        doFirst { logger.lifecycle("Executing: ${commandLine.join(' ')}") }
     }
 
     // Copy dist to backend

@@ -1,7 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, HostListener, Input, OnChanges, SimpleChanges } from '@angular/core';
 import { ExportService, DataTable } from '../services/export.service';
-import {OverlayModule} from '@angular/cdk/overlay';
 import {NotificationService} from "../services/notification-service";
 import {V6OtherComponentsModule} from "@v6/v6-other-components";
 
