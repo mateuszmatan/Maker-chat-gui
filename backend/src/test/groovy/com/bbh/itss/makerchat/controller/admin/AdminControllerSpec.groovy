@@ -3,12 +3,9 @@ package com.bbh.itss.makerchat.controller.admin
 import com.bbh.itss.makerchat.config.AccessConfig
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.Access
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.PromptRequest
-import com.bbh.itss.makerchat.dto.admin.AdminDtos.RoleRequest
-import com.bbh.itss.makerchat.dto.admin.AdminDtos.UserRequest
 import com.bbh.itss.makerchat.service.admin.AccessService
 import com.bbh.itss.makerchat.service.admin.EventLogService
 import com.bbh.itss.makerchat.service.admin.PromptAdminService
-import com.bbh.itss.makerchat.service.admin.UserAdminService
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.web.server.ResponseStatusException
@@ -22,17 +19,14 @@ import java.time.LocalDate
 class AdminControllerSpec extends Specification {
 
     def prompts = Mock(PromptAdminService)
-    def users = Mock(UserAdminService)
     def events = Mock(EventLogService)
     def accessService = Mock(AccessService)
-    def admin = new AdminController(prompts, users, events)
+    def admin = new AdminController(prompts, events)
     def gpm = new GpmController(events, accessService)
 
     def "admin endpoints delegate to the services"() {
         given:
         def prompt = new PromptRequest("p", true)
-        def user = new UserRequest("A1", "Ann", ["read"], false)
-        def role = new RoleRequest("R", 1L)
         def day = LocalDate.of(2026, 1, 1)
 
         when:
@@ -42,13 +36,6 @@ class AdminControllerSpec extends Specification {
         admin.editPrompt(10L, prompt)
         admin.activatePrompt(10L)
         admin.deletePrompt(10L)
-        admin.users()
-        admin.addUser(user)
-        admin.editUser(1L, user)
-        admin.roles()
-        admin.addRole(role)
-        admin.editRole(4L, role)
-        admin.deleteRole(4L)
         admin.metrics(day, day)
 
         then:
@@ -58,13 +45,6 @@ class AdminControllerSpec extends Specification {
         1 * prompts.edit(10L, prompt)
         1 * prompts.activate(10L)
         1 * prompts.delete(10L)
-        1 * users.users()
-        1 * users.saveUser(null, user)
-        1 * users.saveUser(1L, user)
-        1 * users.roles()
-        1 * users.saveRole(null, role)
-        1 * users.saveRole(4L, role)
-        1 * users.deleteRole(4L)
         1 * events.metrics(day, day)
     }
 
@@ -81,9 +61,9 @@ class AdminControllerSpec extends Specification {
     }
 
     @Unroll
-    def "access rules - #path with admin=#isAdmin gpm=#isGpm disabled=#isDisabled is allowed=#allowed"() {
+    def "access rules - #path with admin=#isAdmin gpm=#isGpm is allowed=#allowed"() {
         given:
-        accessService.current() >> new Access("A1", isAdmin, isGpm, isDisabled)
+        accessService.current() >> new Access("A1", isAdmin, isGpm)
         def registry = new InterceptorRegistry()
         new AccessConfig(accessService).addInterceptors(registry)
         def request = new MockHttpServletRequest("GET", path)
@@ -102,19 +82,19 @@ class AdminControllerSpec extends Specification {
         result == allowed
 
         where:
-        path                    | isAdmin | isGpm | isDisabled || allowed
-        "/api/admin/users"      | true    | true  | false      || true
-        "/api/admin/users"      | false   | true  | false      || false
-        "/api/admin"            | false   | true  | false      || false
-        "/api/gpm/events"       | false   | true  | false      || true
-        "/api/gpm/events/7"     | false   | false | false      || false
-        "/api/chat"             | false   | false | false      || true
-        "/api/chat"             | false   | false | true       || false
-        "/api/chat-history/all" | false   | false | true       || false
-        "/api/export/csv/7"     | false   | false | true       || false
-        "/api/feedback"         | false   | false | true       || false
-        "/api/feedback/reasons" | false   | false | false      || true
-        "/api/access"           | false   | false | true       || true
-        "/api/user/info"        | false   | false | true       || true
+        path                    | isAdmin | isGpm || allowed
+        "/api/admin/domains"    | true    | true  || true
+        "/api/admin/domains"    | false   | true  || false
+        "/api/admin/metrics"    | false   | false || false
+        "/api/admin"            | false   | true  || false
+        "/api/gpm/events"       | true    | true  || true
+        "/api/gpm/events"       | false   | true  || true
+        "/api/gpm/events/7"     | false   | false || false
+        "/api/chat"             | false   | false || true
+        "/api/chat-history/all" | false   | false || true
+        "/api/export/csv/7"     | false   | false || true
+        "/api/feedback"         | false   | false || true
+        "/api/access"           | false   | false || true
+        "/api/user/info"        | false   | false || true
     }
 }

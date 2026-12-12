@@ -21,9 +21,9 @@ The application has three areas, shown as tabs at the top of the page:
 |---|---|---|---|
 | Chat | `/chat` | Every user | Ask questions, read answers, browse earlier conversations |
 | GPM | `/gpm` | Users with access to the GPM view | Global Production Management: the event log and the details of every request |
-| Admin | `/admin` | Administrators | Prompt versions, users and roles, metrics |
+| Admin | `/admin` | Administrators | Prompt versions and metrics |
 
-The tabs are independent views. GPM and Admin are loaded only when the user opens them. A user with access to the Chat only sees no tab bar.
+The tabs are independent views. GPM and Admin are loaded only when the user opens them. A user with access to the Chat only sees no tab bar. Which tabs a user sees follows from the permissions of the session, which are administered in AdminLite; the application has no user administration.
 
 ## 3. Structure
 
@@ -35,7 +35,7 @@ The tabs are independent views. GPM and Admin are loaded only when the user open
 | `src/app/result/` | Result table of an answer with sorting and the export menu |
 | `src/app/feedback/` | Rating of an answer |
 | `src/app/gpm/` | GPM view: event table, and under `event-details/` the dialog with the stage pipeline and the communication path |
-| `src/app/admin/` | Admin panel with the sections `prompts/`, `users/` and `metrics/` |
+| `src/app/admin/` | Admin panel with the sections `prompts/` and `metrics/` |
 | `src/app/services/` | Access to the REST API, one service per area |
 | `src/app/model/` | Types of the data exchanged with the API |
 | `src/app/pipes/`, `src/app/shared/` | Date and duration formatting, the dialog component |
@@ -72,7 +72,6 @@ Pointing at a stage or at a step shows what it received and returned. The emphas
 | Section | Functions |
 |---|---|
 | Prompts | The domains with their active version and data service. For the selected domain: all versions with status, text, author and date; "New version", "Edit", "Set as active" and "Delete". A version that requests have used is marked "Used by requests". It keeps its text and cannot be deleted; "Edit" opens its text and saves the changes as a new version, proposed as the active one when the edited version is active. A version that no request has used is edited in place. The active version cannot be deleted. |
-| Users and roles | Users with LAN ID, name, permissions and status; add, edit, disable and enable. Role mappings; add, edit and delete. |
 | Metrics | For a period: prompts, failed requests, failure percentage and the 95th percentile of the response time in total, per day, per user and per domain, the 95th percentile of AI Lab and of the data service, and the most recent failed requests. |
 
 ## 5. v6 component library

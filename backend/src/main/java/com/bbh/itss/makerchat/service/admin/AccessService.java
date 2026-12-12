@@ -1,14 +1,11 @@
 package com.bbh.itss.makerchat.service.admin;
 
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.Access;
-import com.bbh.itss.makerchat.entity.user.UserProfile;
-import com.bbh.itss.makerchat.repository.UserRepository;
 import com.bbh.itss.makerchat.service.SecurityService;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -16,10 +13,7 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class AccessService {
-    public static final String DISABLED = "disabled";
-
     private final SecurityService securityService;
-    private final UserRepository userRepository;
 
     @Value("${access.admin-permission:admin}")
     private String adminPermission = "admin";
@@ -29,13 +23,10 @@ public class AccessService {
 
     public Access current() {
         var profile = securityService.getCurrentUser();
-        List<String> stored = userRepository.findByUserLanId(profile.getWebId())
-                .map(UserProfile::getPermissionList).map(AccessService::parse).orElse(List.of());
-        List<String> all = Stream.concat(stored.stream(), parse(profile.getProductPermissions()).stream()).toList();
-        boolean disabled = stored.contains(DISABLED);
-        boolean admin = !disabled && all.contains(adminPermission.toLowerCase(Locale.ROOT));
-        boolean gpm = !disabled && (admin || all.contains(gpmPermission.toLowerCase(Locale.ROOT)));
-        return new Access(profile.getWebId(), admin, gpm, disabled);
+        List<String> permissions = parse(profile.getProductPermissions());
+        boolean admin = permissions.contains(adminPermission.toLowerCase(Locale.ROOT));
+        boolean gpm = admin || permissions.contains(gpmPermission.toLowerCase(Locale.ROOT));
+        return new Access(profile.getWebId(), admin, gpm);
     }
 
     public String currentLanId() {

@@ -58,13 +58,10 @@ class ApiContractRegressionSpec extends ApplicationSpecification {
         signInAsAdministrator()
 
         expect:
-        getJson('/api/access') == [lanId: ADMINISTRATOR, admin: true, gpm: true, disabled: false]
+        getJson('/api/access') == [lanId: ADMINISTRATOR, admin: true, gpm: true]
         getJson('/api/admin/domains')*.keySet().every { it == ['id', 'name', 'activeVersion', 'backend'] as Set }
         getJson("/api/admin/domains/${FOREIGN_EXCHANGE}/prompts")[0].keySet() ==
                 ['id', 'domainId', 'version', 'prompt', 'active', 'used', 'createdBy', 'createdTimestamp', 'updatedBy', 'updatedTimestamp'] as Set
-        getJson('/api/admin/users')[0].keySet() == ['id', 'lanId', 'name', 'permissions', 'disabled'] as Set
-        getJson('/api/admin/roles')[0] == [id: getJson('/api/admin/roles')[0].id, role: FOREIGN_EXCHANGE_ROLE,
-                                           configId: getJson("/api/admin/domains/${FOREIGN_EXCHANGE}/prompts")[0].id]
     }
 
     def "the metrics keep the fields the charts and tables read"() {
@@ -173,7 +170,6 @@ class ApiContractRegressionSpec extends ApplicationSpecification {
         'an unknown event'         | MockMvcRequestBuilders.get('/api/gpm/events/999999')    | null                         || 404    | 'Event 999999 not found'
         'an unknown domain'        | MockMvcRequestBuilders.get('/api/admin/domains/99/prompts') | null                     || 404    | 'Domain 99 not found'
         'an empty prompt'          | MockMvcRequestBuilders.post('/api/admin/domains/2/prompts') | [prompt: ' ', activate: false] || 400 | 'prompt must not be blank'
-        'a role without a target'  | MockMvcRequestBuilders.post('/api/admin/roles')         | [role: 'AIDEN_FX']           || 400    | 'configId must not be null'
         'an unknown prompt version' | MockMvcRequestBuilders.put('/api/admin/prompts/999999/active') | null                || 404    | 'Prompt version 999999 not found'
     }
 }

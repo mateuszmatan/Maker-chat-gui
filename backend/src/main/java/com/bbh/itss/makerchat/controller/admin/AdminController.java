@@ -4,13 +4,8 @@ import com.bbh.itss.makerchat.dto.admin.AdminDtos.DomainInfo;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.Metrics;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.PromptRequest;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.PromptVersion;
-import com.bbh.itss.makerchat.dto.admin.AdminDtos.RoleInfo;
-import com.bbh.itss.makerchat.dto.admin.AdminDtos.RoleRequest;
-import com.bbh.itss.makerchat.dto.admin.AdminDtos.UserInfo;
-import com.bbh.itss.makerchat.dto.admin.AdminDtos.UserRequest;
 import com.bbh.itss.makerchat.service.admin.EventLogService;
 import com.bbh.itss.makerchat.service.admin.PromptAdminService;
-import com.bbh.itss.makerchat.service.admin.UserAdminService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -29,13 +24,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "Admin panel", description = "Prompt versions, users and roles, prompt metrics. Admin permission required.")
+@Tag(name = "Admin panel", description = "Prompt versions and prompt metrics. Admin permission required.")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/admin")
 public class AdminController {
     private final PromptAdminService prompts;
-    private final UserAdminService users;
     private final EventLogService events;
 
     @Operation(summary = "Domains (business services) with their active prompt version and data backend")
@@ -72,48 +66,6 @@ public class AdminController {
     @DeleteMapping("/prompts/{id}")
     public void deletePrompt(@PathVariable Long id) {
         prompts.delete(id);
-    }
-
-    @Operation(summary = "Users with permissions and disabled flag")
-    @GetMapping("/users")
-    public List<UserInfo> users() {
-        return users.users();
-    }
-
-    @Operation(summary = "Add a user")
-    @PostMapping("/users")
-    public UserInfo addUser(@Valid @RequestBody UserRequest request) {
-        return users.saveUser(null, request);
-    }
-
-    @Operation(summary = "Edit a user's permissions, or disable / enable the user")
-    @PutMapping("/users/{id}")
-    public UserInfo editUser(@PathVariable Long id, @Valid @RequestBody UserRequest request) {
-        return users.saveUser(id, request);
-    }
-
-    @Operation(summary = "AdminLite role to configuration mappings")
-    @GetMapping("/roles")
-    public List<RoleInfo> roles() {
-        return users.roles();
-    }
-
-    @Operation(summary = "Add a role mapping")
-    @PostMapping("/roles")
-    public RoleInfo addRole(@Valid @RequestBody RoleRequest request) {
-        return users.saveRole(null, request);
-    }
-
-    @Operation(summary = "Edit a role mapping")
-    @PutMapping("/roles/{id}")
-    public RoleInfo editRole(@PathVariable Long id, @Valid @RequestBody RoleRequest request) {
-        return users.saveRole(id, request);
-    }
-
-    @Operation(summary = "Delete a role mapping")
-    @DeleteMapping("/roles/{id}")
-    public void deleteRole(@PathVariable Long id) {
-        users.deleteRole(id);
     }
 
     @Operation(summary = "Prompts per day / user / domain with failure percentage and p95 duration (default: last 30 days)")

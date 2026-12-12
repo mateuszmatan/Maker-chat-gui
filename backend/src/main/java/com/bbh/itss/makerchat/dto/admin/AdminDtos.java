@@ -1,7 +1,6 @@
 package com.bbh.itss.makerchat.dto.admin;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -11,7 +10,7 @@ import lombok.NoArgsConstructor;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class AdminDtos {
-    public record Access(String lanId, boolean admin, boolean gpm, boolean disabled) {}
+    public record Access(String lanId, boolean admin, boolean gpm) {}
 
     public record DomainInfo(Long id, String name, Long activeVersion, String backend) {}
 
@@ -20,14 +19,6 @@ public final class AdminDtos {
                                 String updatedBy, LocalDateTime updatedTimestamp) {}
 
     public record PromptRequest(@NotBlank String prompt, boolean activate) {}
-
-    public record UserInfo(Long id, String lanId, String name, List<String> permissions, boolean disabled) {}
-
-    public record UserRequest(@NotBlank String lanId, String name, List<String> permissions, boolean disabled) {}
-
-    public record RoleInfo(Long id, String role, Long configId) {}
-
-    public record RoleRequest(@NotBlank String role, @NotNull Long configId) {}
 
     public record EventRow(Long eventId, String lanId, LocalDateTime requestTimestamp, String promptStart,
                            Long domainId, boolean failed, Long durationMs) {}

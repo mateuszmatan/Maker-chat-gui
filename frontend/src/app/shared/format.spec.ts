@@ -57,7 +57,7 @@ describe('format helpers', () => {
     });
 
     it('understands a tab selection given as an index, an object or a label', () => {
-        const labels = ['Prompts', 'Users and roles', 'Metrics'];
+        const labels = ['Summary', 'Versions', 'Metrics'];
 
         expect(selectedTabIndex(2, labels, 0)).toBe(2);
         expect(selectedTabIndex({index: 1}, labels, 0)).toBe(1);

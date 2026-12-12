@@ -3,14 +3,6 @@
     <v6-navigation [pages]="pages()"/>
 }
 <main class="app-content">
-    @if (accessDisabled()) {
-        <div class="app-page">
-            <div class="alert alert-warning" role="alert">
-                Your access to {{ hubName }} has been disabled. Please contact the application administrator.
-            </div>
-        </div>
-    } @else {
-        <router-outlet/>
-    }
+    <router-outlet/>
 </main>
 <v6-common-footer [tenant]="$any(headerFooter.tenant)" [footerLinkUrl]="headerFooter.footerLinkUrl" [hostApp]="hubName"/>

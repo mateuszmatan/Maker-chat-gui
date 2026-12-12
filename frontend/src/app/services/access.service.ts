@@ -7,7 +7,7 @@ import {Access} from '../model/admin-model';
 
 export type RestrictedArea = 'admin' | 'gpm';
 
-const NO_ACCESS: Access = {lanId: '', admin: false, gpm: false, disabled: false};
+const NO_ACCESS: Access = {lanId: '', admin: false, gpm: false};
 
 @Injectable({providedIn: 'root'})
 export class AccessService {

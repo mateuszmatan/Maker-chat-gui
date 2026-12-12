@@ -150,24 +150,6 @@ class ApplicationSmokeSpec extends ApplicationSpecification {
         versionsAfterTheQuestion*.used == [true, false]
     }
 
-    def "an administrator disables a user and the user can no longer ask questions"() {
-        given:
-        openApplication()
-        signInAsAdministrator()
-        def user = getJson('/api/admin/users').find { it.lanId == BUSINESS_USER }
-
-        when:
-        def disabled = putJson("/api/admin/users/${user.id}", [lanId: BUSINESS_USER, name: user.name, permissions: user.permissions, disabled: true])
-        signIn(BUSINESS_USER)
-        def refused = send(MockMvcRequestBuilders.post('/api/chat'), [question: QUESTION, domainId: FOREIGN_EXCHANGE])
-
-        then:
-        disabled.disabled
-        refused.status == 403
-        services.aiLabCalls.empty
-        getJson('/api/access') == [lanId: BUSINESS_USER, admin: false, gpm: false, disabled: true]
-    }
-
     def "an administrator reads the prompt metrics per day, user and domain"() {
         given:
         openApplication()
@@ -199,9 +181,9 @@ class ApplicationSmokeSpec extends ApplicationSpecification {
         json(refused).detail == "User ${BUSINESS_USER} has no access to ${path}"
 
         where:
-        path               | permission
-        '/api/admin/users' | 'admin'
-        '/api/gpm/events'  | 'gpm'
+        path                 | permission
+        '/api/admin/domains' | 'admin'
+        '/api/gpm/events'    | 'gpm'
     }
 
     def "the API description lists the chat, the admin and the GPM operations"() {
@@ -209,9 +191,10 @@ class ApplicationSmokeSpec extends ApplicationSpecification {
         def description = getJson('/v3/api-docs')
 
         then:
-        description.paths.keySet().containsAll(['/api/chat', '/api/access', '/api/admin/domains/{domainId}/prompts',
-                                                '/api/admin/prompts/{id}/active', '/api/admin/users', '/api/admin/metrics',
-                                                '/api/gpm/events', '/api/gpm/events/{eventId}'])
+        description.paths.keySet().containsAll(['/api/chat', '/api/access', '/api/gpm/events', '/api/gpm/events/{eventId}'])
+        description.paths.keySet().findAll { it.startsWith('/api/admin') } ==
+                ['/api/admin/domains', '/api/admin/domains/{domainId}/prompts', '/api/admin/prompts/{id}',
+                 '/api/admin/prompts/{id}/active', '/api/admin/metrics'] as Set
         description.tags*.name.containsAll(['Admin panel', 'GPM view'])
     }
 

@@ -19,22 +19,30 @@ describe('AdminComponent', () => {
         fixture.detectChanges();
     };
 
-    it('starts on the prompts section with three tabs', () => {
-        expect(fixture.componentInstance.tabs.map(tab => tab.label)).toEqual(['Prompts', 'Users and roles', 'Metrics']);
+    it('starts on the prompts section with two tabs', () => {
+        expect(fixture.componentInstance.tabs.map(tab => tab.label)).toEqual(['Prompts', 'Metrics']);
         expect(page.querySelector('app-prompts')).not.toBeNull();
-        expect(page.querySelector('app-users')).toBeNull();
+        expect(page.querySelector('app-metrics')).toBeNull();
     });
 
-    it('shows users and roles when the second tab is selected', () => {
+    it('shows metrics when the second tab is selected', () => {
         selectTab(1);
 
-        expect(page.querySelector('app-users')).not.toBeNull();
+        expect(page.querySelector('app-metrics')).not.toBeNull();
         expect(page.querySelector('app-prompts')).toBeNull();
     });
 
     it('shows metrics when the tab component reports the selection as an object', () => {
-        selectTab({index: 2});
+        selectTab({index: 1});
 
         expect(page.querySelector('app-metrics')).not.toBeNull();
+    });
+
+    it('returns to the prompts when the first tab is selected again', () => {
+        selectTab(1);
+        selectTab(0);
+
+        expect(page.querySelector('app-prompts')).not.toBeNull();
+        expect(page.querySelector('app-metrics')).toBeNull();
     });
 });

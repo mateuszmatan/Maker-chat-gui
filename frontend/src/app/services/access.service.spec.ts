@@ -9,7 +9,7 @@ import {AccessService, requiresAccessTo, RestrictedArea} from './access.service'
 describe('AccessService', () => {
     let http: HttpTestingController;
 
-    const gpmOnly: Access = {lanId: 'A100001', admin: false, gpm: true, disabled: false};
+    const gpmOnly: Access = {lanId: 'A100001', admin: false, gpm: true};
 
     const guardResult = (area: RestrictedArea): Promise<boolean | UrlTree> => firstValueFrom(TestBed.runInInjectionContext(() =>
         requiresAccessTo(area)({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot)) as Observable<boolean | UrlTree>);
@@ -37,7 +37,7 @@ describe('AccessService', () => {
 
         http.expectOne('/api/access').flush('unavailable', {status: 503, statusText: 'Service Unavailable'});
 
-        expect(await access).toEqual({lanId: '', admin: false, gpm: false, disabled: false});
+        expect(await access).toEqual({lanId: '', admin: false, gpm: false});
     });
 
     it('opens a restricted page for a permitted user', async () => {

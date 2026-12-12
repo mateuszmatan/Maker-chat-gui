@@ -19,7 +19,6 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class AccessConfig implements WebMvcConfigurer {
     static final String[] ADMIN_PATHS = {"/api/admin/**"};
     static final String[] GPM_PATHS = {"/api/gpm/**"};
-    static final String[] CHAT_PATHS = {"/api/chat/**", "/api/chat-history/**", "/api/export/**", "/api/feedback/**"};
 
     private final AccessService accessService;
 
@@ -27,7 +26,6 @@ public class AccessConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(allowing(Access::admin)).addPathPatterns(ADMIN_PATHS);
         registry.addInterceptor(allowing(Access::gpm)).addPathPatterns(GPM_PATHS);
-        registry.addInterceptor(allowing(access -> !access.disabled())).addPathPatterns(CHAT_PATHS);
     }
 
     HandlerInterceptor allowing(Predicate<Access> rule) {

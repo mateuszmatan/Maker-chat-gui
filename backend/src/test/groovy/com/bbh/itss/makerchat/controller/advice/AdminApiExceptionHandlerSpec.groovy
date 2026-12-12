@@ -5,7 +5,6 @@ import com.bbh.itss.makerchat.controller.admin.GpmController
 import com.bbh.itss.makerchat.service.admin.AccessService
 import com.bbh.itss.makerchat.service.admin.EventLogService
 import com.bbh.itss.makerchat.service.admin.PromptAdminService
-import com.bbh.itss.makerchat.service.admin.UserAdminService
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
@@ -24,10 +23,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AdminApiExceptionHandlerSpec extends Specification {
 
     def prompts = Mock(PromptAdminService)
-    def users = Mock(UserAdminService)
     def events = Mock(EventLogService)
     MockMvc mvc = MockMvcBuilders
-            .standaloneSetup(new AdminController(prompts, users, events), new GpmController(events, Mock(AccessService)))
+            .standaloneSetup(new AdminController(prompts, events), new GpmController(events, Mock(AccessService)))
             .setControllerAdvice(new AdminApiExceptionHandler())
             .build()
 
@@ -52,14 +50,15 @@ class AdminApiExceptionHandlerSpec extends Specification {
                 .andExpect(jsonPath('$.detail').value("Event 9 not found"))
     }
 
-    def "an invalid request body names every rejected field"() {
+    def "an invalid request body names the rejected field"() {
         when:
-        def answer = mvc.perform(post("/api/admin/roles").contentType(MediaType.APPLICATION_JSON).content('{"role":" "}'))
+        def answer = mvc.perform(post("/api/admin/domains/2/prompts").contentType(MediaType.APPLICATION_JSON)
+                .content('{"prompt":" "}'))
 
         then:
         answer.andExpect(status().isBadRequest())
-                .andExpect(jsonPath('$.detail').value("configId must not be null; role must not be blank"))
-        0 * users.saveRole(*_)
+                .andExpect(jsonPath('$.detail').value("prompt must not be blank"))
+        0 * prompts.add(*_)
     }
 
     def "a malformed date is answered as a bad request"() {

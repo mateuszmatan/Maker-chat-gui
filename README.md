@@ -11,7 +11,7 @@
 
 AIden is the web application of the BBH Maker-chat platform. A business user asks a question in plain language. The application has AI Lab translate the question into SQL, runs the SQL through the data service of the selected domain and presents the result as a table that can be sorted and exported.
 
-This repository contains the complete application: the Angular user interface and the Spring Boot application server that serves it. The application server also owns everything that concerns the governance of the platform: the prompt versions of every domain, the users and their permissions, the usage metrics and the audit log of every request.
+This repository contains the complete application: the Angular user interface and the Spring Boot application server that serves it. The application server also owns everything that concerns the governance of the platform: the prompt versions of every domain, the usage metrics and the audit log of every request. Users, their permissions and their roles are administered in AdminLite and are not part of this application.
 
 ## 2. Position in the platform
 
@@ -22,8 +22,8 @@ Business user
 AIden GUI, browser        Angular application with the Chat, GPM and Admin tabs      frontend/
   |  REST API under /api
   v
-AIden GUI, server         chat flow, prompt versions, users and roles,               backend/
-  |                       metrics, audit log
+AIden GUI, server         chat flow, prompt versions, metrics, audit log             backend/
+  |
   |-- Audit database (Oracle)
   |-- AI Lab Proxy  -->  LLM          question and active prompt of the domain, answered with SQL
   |-- Data services, one per database
@@ -39,10 +39,10 @@ The components, the path of one question through them and the timing of every st
 
 - **Chat.** Questions per domain, follow-up questions in the same conversation, the generated SQL shown with every answer, the history of earlier conversations, export of a result to CSV and Excel, and feedback on an answer.
 - **Admin panel, prompts.** All prompt versions of a domain. A prompt is added as a new version, and any version can be made the active one. Every domain has exactly one active version, and every request to AI Lab carries the active version of its domain. A version that a request has used keeps its text: it cannot be deleted, and an edit of it is saved as a new version. A version that no request has used can still be edited or deleted.
-- **Admin panel, users and roles.** Users with their permissions can be viewed, added, edited and disabled. AdminLite roles are mapped to configurations.
 - **Admin panel, metrics.** Prompts per day, per user and per domain, the percentage of failed requests and the 95th percentile of the response time, in total and separately for AI Lab and for the data service.
 - **GPM view (Global Production Management).** The event log as a table that can be sorted and filtered, with the LAN ID, the date and time of execution and the first 30 characters of the prompt. The details of an event show the processing stages as a pipeline and the whole communication path, with the result and the time of every measured step and with the details that explain a failure.
 - **Several data services.** One data service per database. The service is selected by the domain of the question through configuration.
+- **Access by AdminLite permission.** The Admin panel and the GPM view open for users whose session carries the corresponding permission. The names of the two permissions are configurable.
 - **API description.** The REST API is published as OpenAPI 3.1 with an interactive Swagger UI.
 
 ## 4. Quick start

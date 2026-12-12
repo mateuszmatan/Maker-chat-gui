@@ -186,75 +186,55 @@ class AdministrationRegressionSpec extends ApplicationSpecification {
         getJson(PROMPTS)*.version == [1]
     }
 
-    def "LAN IDs are stored in upper case, permissions in lower case and a second user with the same LAN ID is refused"() {
+    @Unroll
+    def "the session permissions #permissions open the Admin panel: #admin, and the GPM view: #gpm"() {
         when:
-        def added = postJson('/api/admin/users', [lanId: ' t500005 ', name: ' Fund analyst ', permissions: [' Read ', 'GPM', 'gpm'], disabled: false])
-        def duplicate = send(MockMvcRequestBuilders.post('/api/admin/users'), [lanId: 'T500005', permissions: [], disabled: false])
+        signIn('T500007', *permissions)
 
         then:
-        added.lanId == 'T500005'
-        added.name == 'Fund analyst'
-        added.permissions == ['read', 'gpm']
-        !added.disabled
-        duplicate.status == 409
-        json(duplicate).detail == 'User T500005 already exists'
+        getJson('/api/access') == [lanId: 'T500007', admin: admin, gpm: gpm]
+        send(MockMvcRequestBuilders.get('/api/admin/domains')).status == (admin ? 200 : 403)
+        send(MockMvcRequestBuilders.get('/api/admin/metrics')).status == (admin ? 200 : 403)
+        send(MockMvcRequestBuilders.get('/api/gpm/events')).status == (gpm ? 200 : 403)
+
+        where:
+        permissions          || admin | gpm
+        ['Admin']            || true  | true
+        ['reader', 'GPM']    || false | true
+        ['reader', 'writer'] || false | false
+        []                   || false | false
     }
 
-    def "a user is disabled and enabled again without losing the permissions"() {
+    def "a production manager reads the events and cannot change a prompt"() {
         given:
-        def added = postJson('/api/admin/users', [lanId: 'T500006', permissions: ['read', 'gpm'], disabled: false])
+        signInAsProductionManager()
 
         when:
-        def disabled = putJson("/api/admin/users/${added.id}", [lanId: 'T500006', name: added.name, permissions: added.permissions, disabled: true])
-        def enabled = putJson("/api/admin/users/${added.id}", [lanId: 'T500006', name: added.name, permissions: disabled.permissions, disabled: false])
+        def events = send(MockMvcRequestBuilders.get('/api/gpm/events'))
+        def refused = send(MockMvcRequestBuilders.post(PROMPTS), [prompt: SECOND_PROMPT, activate: true])
+        signInAsAdministrator()
 
         then:
-        added.name == 'T500006'
-        disabled.disabled
-        disabled.permissions == ['read', 'gpm']
-        !enabled.disabled
-        enabled.permissions == ['read', 'gpm']
+        events.status == 200
+        refused.status == 403
+        json(refused).detail == "User ${PRODUCTION_MANAGER} has no access to ${PROMPTS}"
+        getJson(PROMPTS)*.version == [1]
     }
 
-    def "a stored permission opens the GPM view and the permission of the entitlement service opens the admin panel"() {
+    def "the permission list of the user profile in the audit database opens nothing and blocks nothing"() {
         given:
-        postJson('/api/admin/users', [lanId: 'T500007', permissions: ['gpm'], disabled: false])
+        storeUser('T500008', 'admin,gpm,disabled')
 
         when:
-        signIn('T500007')
+        signIn('T500008')
+        openApplication()
+        def answer = ask(QUESTION)
 
         then:
-        getJson('/api/access') == [lanId: 'T500007', admin: false, gpm: true, disabled: false]
-        send(MockMvcRequestBuilders.get('/api/gpm/events')).status == 200
-        send(MockMvcRequestBuilders.get('/api/admin/users')).status == 403
-
-        when:
-        signIn('T500007', 'Admin')
-
-        then:
-        getJson('/api/access') == [lanId: 'T500007', admin: true, gpm: true, disabled: false]
-        send(MockMvcRequestBuilders.get('/api/admin/users')).status == 200
-    }
-
-    def "role mappings are added, changed and removed"() {
-        given:
-        def target = getJson(PROMPTS)[0].id
-
-        when:
-        def added = postJson('/api/admin/roles', [role: ' P_FA_STAT_V ', configId: target])
-        def changed = putJson("/api/admin/roles/${added.id}", [role: 'P_FA_CASH_V', configId: target])
-
-        then:
-        added.role == 'P_FA_STAT_V'
-        changed == [id: added.id, role: 'P_FA_CASH_V', configId: target]
-        getJson('/api/admin/roles')*.role == [FOREIGN_EXCHANGE_ROLE, 'P_FA_CASH_V']
-
-        when:
-        def removed = delete("/api/admin/roles/${added.id}")
-
-        then:
-        removed.status == 200
-        getJson('/api/admin/roles')*.role == [FOREIGN_EXCHANGE_ROLE]
+        getJson('/api/access') == [lanId: 'T500008', admin: false, gpm: false]
+        send(MockMvcRequestBuilders.get('/api/admin/domains')).status == 403
+        send(MockMvcRequestBuilders.get('/api/gpm/events')).status == 403
+        answer.dataTable != null
     }
 
     def "the event list covers the last 30 days, shows 25 events newest first and never more than 200 on a page"() {

@@ -29,7 +29,6 @@ import com.bbh.itss.makerchat.service.UserService
 import com.bbh.itss.makerchat.service.admin.AccessService
 import com.bbh.itss.makerchat.service.admin.EventLogService
 import com.bbh.itss.makerchat.service.admin.PromptAdminService
-import com.bbh.itss.makerchat.service.admin.UserAdminService
 import com.bbh.itss.makerchat.service.api.ai_lab.AIApiService
 import com.bbh.itss.makerchat.service.api.ai_lab.AIDomainFileService
 import com.bbh.itss.makerchat.service.api.ai_lab.AIService
@@ -59,7 +58,7 @@ import spock.mock.DetachedMockFactory
         UserService, DomainService, UserDomainContextService, ChatRequestService, ChatAuditService,
         ChatHistoryService, ChatGroupMapperImpl, ResponseFeedbackService, FeedbackIssueReasonService, ExportService,
         AIService, AIApiService, AIDomainFileService, KDBSqlService, IDFSparqlService, PromptMock,
-        AccessService, PromptAdminService, UserAdminService, EventLogService])
+        AccessService, PromptAdminService, EventLogService])
 class ApplicationSlice {
 
     private final DetachedMockFactory standIns = new DetachedMockFactory()

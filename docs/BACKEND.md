@@ -17,10 +17,12 @@ The application server is a Spring Boot application packaged as an executable WA
 
 - serves the Angular application and the REST API under `/api`,
 - runs the chat flow: it registers every question, obtains SQL from AI Lab, checks the SQL, has the data service of the domain execute it and returns the result,
-- owns the audit database with the event log, the prompt versions, the users and the role mappings,
-- provides the Admin panel and the GPM view with their data: prompt administration, user administration, metrics, event list and event details.
+- owns the audit database with the event log and the prompt versions,
+- provides the Admin panel and the GPM view with their data: prompt administration, metrics, event list and event details.
 
 The data services stay thin. They execute SQL and report their own duration; they hold no prompts, no users and no audit data.
+
+Users, their permissions and their roles are administered in AdminLite. The application server has no user administration; it reads the permissions of a user from the session of the BBH single sign-on, see section 6.
 
 ## 3. Structure
 
@@ -37,7 +39,7 @@ All production code is in the package `com.bbh.itss.makerchat` under `backend/sr
 | `entity` | JPA entities of the audit database |
 | `repository` | Spring Data repositories |
 | `service` | Chat flow (`ChatRequestService`), audit (`ChatAuditService`), history, export, feedback, users and domains |
-| `service.admin` | Permissions (`AccessService`), prompt versions (`PromptAdminService`), users and roles (`UserAdminService`), event list, metrics and event details (`EventLogService`, `EventPath`) |
+| `service.admin` | Permissions (`AccessService`), prompt versions (`PromptAdminService`), event list, metrics and event details (`EventLogService`, `EventPath`) |
 | `service.api` | Clients of AI Lab (`ai_lab`), of the data services (`kdb`) and of IDF (`idf`) |
 | `service.cron` | Scheduled refresh of the dictionary of sensitive terms |
 | `service.exception` | Exceptions of the chat flow |
@@ -146,29 +148,26 @@ The recommended address of the operation is `/api/<database>/query`, as in Maker
 
 ### 6.1 Permissions of a user
 
-`AccessService.current()` computes what the signed-in user may do. It combines
-
-- the product permissions of the user from the BBH entitlement system, and
-- the permissions stored for the user in `DIM_USER_PROFILE.PERMISSION_LIST`, which are maintained in the Admin panel.
+Users, their permissions and their roles are administered in AdminLite. The BBH single sign-on supplies the product permissions of the signed-in user with the session, and `AccessService.current()` derives from them what the user may do. The application server neither stores nor changes permissions.
 
 | Result | Rule |
 |---|---|
-| `disabled` | The stored permissions contain `disabled`. A disabled user has neither of the two permissions below. |
-| `admin` | One of the two sources contains the permission named by `access.admin-permission` |
-| `gpm` | The user is an administrator, or one of the two sources contains the permission named by `access.gpm-permission` |
+| `admin` | The product permissions contain the permission named by `access.admin-permission` |
+| `gpm` | The user is an administrator, or the product permissions contain the permission named by `access.gpm-permission` |
 
-Permission names are compared without regard to case. A user who signs in for the first time receives a profile with the permission `read`.
+Permission names are compared without regard to case. The two names default to `admin` and `gpm` and are set per environment to the names used in AdminLite.
+
+A user who signs in for the first time receives a row in `DIM_USER_PROFILE`, to which the conversations and the events of the user refer. The column `PERMISSION_LIST` of that row is filled with `read` and has no effect on the access rules.
 
 ### 6.2 Rules by path
 
-`AccessConfig` binds one rule to each group of paths. A request that breaks a rule is answered with HTTP 403 and a problem document.
+`AccessConfig` binds one rule to each group of restricted paths. A request that breaks a rule is answered with HTTP 403 and a problem document.
 
 | Paths | Rule |
 |---|---|
 | `/api/admin/**` | Administrators only |
 | `/api/gpm/**` | Users with access to the GPM view |
-| `/api/chat/**`, `/api/chat-history/**`, `/api/export/**`, `/api/feedback/**` | Every user who is not disabled |
-| `/api/access`, `/api/user/info` | Every signed-in user. The Angular application reads from `/api/access` which tabs to show and whether to tell the user that access has been disabled. |
+| All other paths under `/api` | Every signed-in user. The Angular application reads from `/api/access` which tabs to show. |
 
 A rule for a new restricted area is added in `AccessConfig` as one further line with the paths and the condition.
 
@@ -182,8 +181,8 @@ The application server reads and writes the following tables. It does not create
 | `DIM_CHAT_GROUP` | `ChatGroup` | One row per conversation: user, domain, name |
 | `DIM_CONFIGURATION_LIST` | `Config` | Prompt versions: domain, version number, system prompt, and the files of the configuration |
 | `DIM_DOMAIN_REGISTRY` | `DomainRegistry` | Domains with their display name and the number of the active version |
-| `DIM_USER_PROFILE` | `UserProfile` | Users: LAN ID, name, permission list |
-| `DIM_ROLE_PERMISSION_CONFIG_LOOKUP` | `UserRoleConfig` | Mapping of AdminLite roles to configurations |
+| `DIM_USER_PROFILE` | `UserProfile` | One row per user who has signed in: LAN ID and name |
+| `DIM_ROLE_PERMISSION_CONFIG_LOOKUP` | `UserRoleConfig` | Mapping of AdminLite roles to configurations. The application server reads it when it resolves the domains of a user and never writes it. |
 | `DIM_USER_DOMAIN_HIST` | `UserDomain` | Domains resolved for a user at sign-on |
 | `DIM_FEEDBACK_ISSUE_REASON` | `FeedbackIssueReason` | Reasons a user can select for negative feedback |
 | `RESPONSE_FEEDBACK` | `ResponseFeedback` | Feedback on an answer, at most one per event |

@@ -1,16 +1,7 @@
 import {HttpClient} from '@angular/common/http';
 import {inject, Injectable} from '@angular/core';
 import {Observable} from 'rxjs';
-import {
-    AdminUser,
-    AdminUserRequest,
-    DomainInfo,
-    Metrics,
-    PromptRequest,
-    PromptVersion,
-    RoleMapping,
-    RoleMappingRequest,
-} from '../model/admin-model';
+import {DomainInfo, Metrics, PromptRequest, PromptVersion} from '../model/admin-model';
 import {isoDate} from '../shared/format';
 
 const API = '/api/admin';
@@ -41,28 +32,6 @@ export class AdminApiService {
 
     deletePrompt(id: number): Observable<void> {
         return this.http.delete<void>(`${API}/prompts/${id}`);
-    }
-
-    users(): Observable<AdminUser[]> {
-        return this.http.get<AdminUser[]>(`${API}/users`);
-    }
-
-    saveUser(id: number | undefined, request: AdminUserRequest): Observable<AdminUser> {
-        return id === undefined ? this.http.post<AdminUser>(`${API}/users`, request)
-            : this.http.put<AdminUser>(`${API}/users/${id}`, request);
-    }
-
-    roles(): Observable<RoleMapping[]> {
-        return this.http.get<RoleMapping[]>(`${API}/roles`);
-    }
-
-    saveRole(id: number | undefined, request: RoleMappingRequest): Observable<RoleMapping> {
-        return id === undefined ? this.http.post<RoleMapping>(`${API}/roles`, request)
-            : this.http.put<RoleMapping>(`${API}/roles/${id}`, request);
-    }
-
-    deleteRole(id: number): Observable<void> {
-        return this.http.delete<void>(`${API}/roles/${id}`);
     }
 
     metrics(from: Date, to: Date): Observable<Metrics> {

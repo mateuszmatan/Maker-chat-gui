@@ -1,10 +1,9 @@
 package com.bbh.itss.makerchat.regression
 
 import com.bbh.itss.makerchat.dto.results.ChatResultCode
+import com.bbh.itss.makerchat.entity.user.UserProfile
 import com.bbh.itss.makerchat.support.ApplicationSpecification
 import com.bbh.itss.makerchat.support.ExternalServices
-import org.springframework.http.HttpMethod
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import org.springframework.transaction.annotation.Transactional
 import spock.lang.Unroll
 
@@ -169,36 +168,11 @@ class ChatFlowRegressionSpec extends ApplicationSpecification {
 
         when:
         openApplication()
-        signInAsAdministrator()
-        def created = getJson('/api/admin/users').find { it.lanId == 'T100010' }
+        def created = entityManager.createQuery('select u from UserProfile u where u.userLanId = :lanId', UserProfile)
+                .setParameter('lanId', 'T100010').singleResult
 
         then:
-        created.name == 't100010'
-        created.permissions == ['read']
-        !created.disabled
-    }
-
-    @Unroll
-    def "a disabled user is refused on #method #path"() {
-        given:
-        def answer = ask(QUESTION)
-        signInAsAdministrator()
-        def user = getJson('/api/admin/users').find { it.lanId == BUSINESS_USER }
-        putJson("/api/admin/users/${user.id}", [lanId: BUSINESS_USER, name: user.name, permissions: user.permissions, disabled: true])
-        signIn(BUSINESS_USER)
-
-        expect:
-        send(MockMvcRequestBuilders.request(HttpMethod.valueOf(method), path.replace('{eventId}', answer.eventId as String)
-                .replace('{groupId}', answer.groupId as String)), body).status == 403
-
-        where:
-        method | path                                 | body
-        'POST' | '/api/chat'                          | [question: QUESTION, domainId: 2]
-        'GET'  | '/api/chat-history/all'              | null
-        'GET'  | '/api/chat-history/detailed/{groupId}' | null
-        'GET'  | '/api/export/csv/{eventId}'          | null
-        'GET'  | '/api/export/xlsx/{eventId}'         | null
-        'GET'  | '/api/feedback/reasons'              | null
-        'POST' | '/api/feedback'                      | [eventId: 1, isPositive: true]
+        created.userName == 't100010'
+        created.permissionList == 'read'
     }
 }

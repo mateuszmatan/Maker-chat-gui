@@ -144,7 +144,7 @@ A domain belongs to at most one data service. A data service must implement the 
 
 ### 4.4 Permissions
 
-A user holds the permissions granted by the BBH entitlement system for the product and the permissions stored for the user in the Admin panel. The names of the two permissions that open the restricted areas are configurable, see `access.admin-permission` and `access.gpm-permission` in section 4.2. The rules are described in the [backend guide](BACKEND.md), section 6.
+Users, their permissions and their roles are administered in AdminLite. The application reads the product permissions of the signed-in user from the session of the BBH single sign-on and has no user administration of its own. Set `access.admin-permission` and `access.gpm-permission` of section 4.2 to the names of the AdminLite permissions that open the Admin panel and the GPM view; an administrator also sees the GPM view. The rules are described in the [backend guide](BACKEND.md), section 6.
 
 ### 4.5 Credentials
 
@@ -284,7 +284,7 @@ The log contains the full text of questions and of generated SQL. Handle the log
 - Every request requires an authenticated session of the BBH single sign-on.
 - Requests that change data must carry the CSRF token: the value of the cookie `XSRF-TOKEN` in the header `X-XSRF-TOKEN`. The Angular application does this automatically.
 - The session cookie is restricted to same-site requests.
-- The Admin panel, the GPM view and the chat functions are protected by permission, see the [backend guide](BACKEND.md), section 6.
+- The Admin panel and the GPM view are protected by permission, see the [backend guide](BACKEND.md), section 6.
 - Swagger UI and the OpenAPI document are served in every environment. They can be switched off with the two `springdoc` properties of section 4.2.
 
 ### 8.4 Limits
@@ -312,5 +312,5 @@ An export to CSV or Excel contains all rows of a result.
 | `[DB-DIAG]` reports a missing table, or a request fails with `ORA-00942` | The audit tables are not in the configured schema, or the database account has no grant | Check `db.audit.defaultSchema` and the grants of the account |
 | A question is answered with "something went wrong" and an event ID | The request could not be prepared, for example because the domain context of the user is not loaded | Reload the application so that the user information is read again, then open the event in the GPM view |
 | Answers of a data service fail for large results | The answer exceeds 16 MB | Narrow the question, section 8.4 |
-| The Admin or GPM tab is missing | The user lacks the permission, or the user is disabled | Check the permissions of the user, section 4.4 |
+| The Admin or GPM tab is missing | The session of the user does not carry the permission | Check the permissions of the user in AdminLite and the two permission names, section 4.4 |
 | A request that changes data is answered with HTTP 403 without a problem document | The CSRF token is missing | Send the header `X-XSRF-TOKEN`, section 8.3 |

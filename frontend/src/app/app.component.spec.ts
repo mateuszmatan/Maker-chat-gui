@@ -36,26 +36,26 @@ describe('AppComponent', () => {
             .map(navigationPage => navigationPage.title);
 
     it('shows the chat without navigation tabs to a user without further permissions', () => {
-        const page = render({lanId: 'A1', admin: false, gpm: false, disabled: false});
+        const page = render({lanId: 'A1', admin: false, gpm: false});
 
         expect(page.querySelector('v6-navigation')).toBeNull();
         expect(page.querySelector('router-outlet')).not.toBeNull();
     });
 
     it('offers the GPM tab to a GPM user', () => {
-        const page = render({lanId: 'A1', admin: false, gpm: true, disabled: false});
+        const page = render({lanId: 'A1', admin: false, gpm: true});
 
         expect(pageTitles(page)).toEqual(['Chat', 'GPM']);
     });
 
     it('offers separate GPM and Admin tabs to an administrator', () => {
-        const page = render({lanId: 'A1', admin: true, gpm: true, disabled: false});
+        const page = render({lanId: 'A1', admin: true, gpm: true});
 
         expect(pageTitles(page)).toEqual(['Chat', 'GPM', 'Admin']);
     });
 
     it('passes the application and user name to the common header', () => {
-        const page = render({lanId: 'A1', admin: false, gpm: false, disabled: false});
+        const page = render({lanId: 'A1', admin: false, gpm: false});
         const header = page.querySelector('v6-common-header') as unknown as { hubName: string; userName: string };
 
         expect(header.hubName).toBe('AIden');
@@ -65,12 +65,5 @@ describe('AppComponent', () => {
         fixture.detectChanges();
 
         expect(header.userName).toBe('ANN');
-    });
-
-    it('replaces the pages with a notice for a disabled user', () => {
-        const page = render({lanId: 'A1', admin: false, gpm: false, disabled: true});
-
-        expect(page.querySelector('router-outlet')).toBeNull();
-        expect(page.querySelector('.alert')?.textContent).toContain('has been disabled');
     });
 });

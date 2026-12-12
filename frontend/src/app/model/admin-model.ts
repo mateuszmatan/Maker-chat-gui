@@ -2,7 +2,6 @@ export interface Access {
     lanId: string;
     admin: boolean;
     gpm: boolean;
-    disabled: boolean;
 }
 
 export interface DomainInfo {
@@ -29,24 +28,6 @@ export interface PromptRequest {
     prompt: string;
     activate: boolean;
 }
-
-export interface AdminUser {
-    id: number;
-    lanId: string;
-    name: string | null;
-    permissions: string[];
-    disabled: boolean;
-}
-
-export type AdminUserRequest = Omit<AdminUser, 'id'>;
-
-export interface RoleMapping {
-    id: number;
-    role: string;
-    configId: number;
-}
-
-export type RoleMappingRequest = Omit<RoleMapping, 'id'>;
 
 export interface EventRow {
     eventId: number;

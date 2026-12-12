@@ -13,7 +13,7 @@ import {AccessService} from './services/access.service';
 import {NotificationService} from './services/notification-service';
 
 describe('Application routes', () => {
-    const chatUser: Access = {lanId: 'A100001', admin: false, gpm: false, disabled: false};
+    const chatUser: Access = {lanId: 'A100001', admin: false, gpm: false};
     const gpmUser: Access = {...chatUser, gpm: true};
     const administrator: Access = {...chatUser, admin: true, gpm: true};
 

@@ -13,7 +13,7 @@ import {UserService} from './services/user-service';
 const USER_NOT_LOADED = '#BLANK';
 const CHAT_PAGE = {link: '/chat', title: 'Chat'};
 const GPM_PAGE = {link: '/gpm', title: 'GPM', tooltip: 'Global Production Management'};
-const ADMIN_PAGE = {link: '/admin', title: 'Admin', tooltip: 'Prompts, users and roles, metrics'};
+const ADMIN_PAGE = {link: '/admin', title: 'Admin', tooltip: 'Prompts and metrics'};
 
 @Component({
     selector: 'app-root',
@@ -28,7 +28,6 @@ export class AppComponent {
         inject(UserService).userData$.pipe(map(user => user.name === USER_NOT_LOADED ? '' : user.name)),
         {initialValue: ''});
     private readonly access = toSignal(inject(AccessService).access$);
-    readonly accessDisabled = computed(() => !!this.access()?.disabled);
     readonly pages = computed(() => [
         CHAT_PAGE,
         ...(this.access()?.gpm ? [GPM_PAGE] : []),

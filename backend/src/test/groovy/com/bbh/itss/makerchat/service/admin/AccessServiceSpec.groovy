@@ -1,25 +1,22 @@
 package com.bbh.itss.makerchat.service.admin
 
-import com.bbh.itss.makerchat.entity.user.UserProfile
-import com.bbh.itss.makerchat.repository.UserRepository
 import com.bbh.itss.makerchat.service.SecurityService
+import com.bbh.securityrequest.validatesession.UserProfile
 import spock.lang.Specification
 import spock.lang.Unroll
 
 class AccessServiceSpec extends Specification {
 
     def securityService = Mock(SecurityService)
-    def userRepository = Mock(UserRepository)
-    def service = new AccessService(securityService, userRepository)
+    def service = new AccessService(securityService)
 
     @Unroll
-    def "current - product permissions #product and stored '#stored' give admin=#admin gpm=#gpm disabled=#disabled"() {
+    def "current - product permissions #product give admin=#admin gpm=#gpm"() {
         given:
-        securityService.getCurrentUser() >> Mock(com.bbh.securityrequest.validatesession.UserProfile) {
+        securityService.getCurrentUser() >> Mock(UserProfile) {
             getWebId() >> "A1"
             getProductPermissions() >> (product as String[])
         }
-        userRepository.findByUserLanId("A1") >> Optional.ofNullable(stored == null ? null : new UserProfile(permissionList: stored))
 
         when:
         def access = service.current()
@@ -28,15 +25,39 @@ class AccessServiceSpec extends Specification {
         access.lanId() == "A1"
         access.admin() == admin
         access.gpm() == gpm
-        access.disabled() == disabled
 
         where:
-        product            | stored            || admin | gpm   | disabled
-        ["Admin"]          | null              || true  | true  | false
-        ["reader"]         | "read, GPM"       || false | true  | false
-        ["reader"]         | "read,admin"      || true  | true  | false
-        ["admin"]          | "admin,disabled"  || false | false | true
-        null               | "read"            || false | false | false
+        product              || admin | gpm
+        ["Admin"]            || true  | true
+        ["reader", "GPM"]    || false | true
+        ["reader, gpm"]      || false | true
+        ["reader", "writer"] || false | false
+        []                   || false | false
+        null                 || false | false
+    }
+
+    @Unroll
+    def "current - with configured permission names, #product give admin=#admin gpm=#gpm"() {
+        given:
+        service.adminPermission = "Aiden_Administrator"
+        service.gpmPermission = "Aiden_Production"
+        securityService.getCurrentUser() >> Mock(UserProfile) {
+            getWebId() >> "A1"
+            getProductPermissions() >> (product as String[])
+        }
+
+        when:
+        def access = service.current()
+
+        then:
+        access.admin() == admin
+        access.gpm() == gpm
+
+        where:
+        product                 || admin | gpm
+        ["aiden_administrator"] || true  | true
+        ["AIDEN_PRODUCTION"]    || false | true
+        ["admin", "gpm"]        || false | false
     }
 
     def "parse - splits, trims, lower-cases and removes duplicates"() {
@@ -47,7 +68,7 @@ class AccessServiceSpec extends Specification {
 
     def "currentLanId - comes from the security context"() {
         given:
-        securityService.getCurrentUser() >> Mock(com.bbh.securityrequest.validatesession.UserProfile) { getWebId() >> "B2" }
+        securityService.getCurrentUser() >> Mock(UserProfile) { getWebId() >> "B2" }
 
         expect:
         service.currentLanId() == "B2"

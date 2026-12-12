@@ -3,13 +3,12 @@ import {V6NavigationModule} from '@v6/v6-navigation';
 import {selectedTabIndex} from '../shared/format';
 import {MetricsComponent} from './metrics/metrics.component';
 import {PromptsComponent} from './prompts/prompts.component';
-import {UsersComponent} from './users/users.component';
 
-const SECTIONS = ['Prompts', 'Users and roles', 'Metrics'];
+const SECTIONS = ['Prompts', 'Metrics'];
 
 @Component({
     selector: 'app-admin',
-    imports: [V6NavigationModule, PromptsComponent, UsersComponent, MetricsComponent],
+    imports: [V6NavigationModule, PromptsComponent, MetricsComponent],
     templateUrl: './admin.component.html',
 })
 export class AdminComponent {

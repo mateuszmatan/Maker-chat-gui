@@ -15,11 +15,11 @@ This guide describes the automated tests of AIden: what each level of testing co
 
 | Level | Specifications | Tests | What it establishes |
 |---|---|---|---|
-| Unit | `config`, `controller`, `mapper`, `repository`, `service`, `utils`, `validator` | 278 | The behaviour of one class with its collaborators replaced by Spock mocks: the chat flow with every outcome, the classification of AI Lab failures, the client of the data services, the SQL checks, export, feedback, permissions, prompt versions, user administration, event list, metrics and the model of the communication path. Repository specifications run against H2. |
-| Smoke | `smoke/ApplicationSmokeSpec` | 13 | The assembled application answers over HTTP: a question from the request to the result table, history, export, feedback, the GPM list and the path of an event, a new prompt version that is used by the next question, disabling a user, metrics, the access rules, the OpenAPI document and the page routes |
-| Regression | `regression/ApiContractRegressionSpec` | 14 | The contract other components depend on: the names of all JSON fields of the API, the form of dates and status values, the request sent to AI Lab, the request sent to a data service, the problem documents |
-| Regression | `regression/ChatFlowRegressionSpec` | 18 | Every way a request can end, with the message to the user, the calls that were and were not made, the status of every stage and step, and times that add up to the total time of the event |
-| Regression | `regression/AdministrationRegressionSpec` | 21 | The rules of the Admin panel and of the GPM view: exactly one active prompt version, version numbering, protection of the active version and of every version that a request has used, normalisation of users and permissions, disabling and enabling, the filters, sorting and paging of the event list, the period of the metrics |
+| Unit | `config`, `controller`, `mapper`, `repository`, `service`, `utils`, `validator` | 277 | The behaviour of one class with its collaborators replaced by Spock mocks: the chat flow with every outcome, the classification of AI Lab failures, the client of the data services, the SQL checks, export, feedback, permissions, prompt versions, event list, metrics and the model of the communication path. Repository specifications run against H2. |
+| Smoke | `smoke/ApplicationSmokeSpec` | 12 | The assembled application answers over HTTP: a question from the request to the result table, history, export, feedback, the GPM list and the path of an event, a new prompt version that is used by the next question, metrics, the access rules, the OpenAPI document with the complete list of the Admin panel paths, and the page routes |
+| Regression | `regression/ApiContractRegressionSpec` | 13 | The contract other components depend on: the names of all JSON fields of the API, the form of dates and status values, the request sent to AI Lab, the request sent to a data service, the problem documents |
+| Regression | `regression/ChatFlowRegressionSpec` | 11 | Every way a request can end, with the message to the user, the calls that were and were not made, the status of every stage and step, and times that add up to the total time of the event; the profile a user receives at the first sign-on |
+| Regression | `regression/AdministrationRegressionSpec` | 23 | The rules of the Admin panel and of the GPM view: exactly one active prompt version, version numbering, protection of the active version and of every version that a request has used, access to the Admin panel and to the GPM view by the permissions of the session alone, the filters, sorting and paging of the event list, the period of the metrics |
 | Regression | `regression/PromptVersionInUseRegressionSpec` | 1 | A prompt version is protected from the moment its first request is sent: a change is refused while that request is still waiting for the answer of AI Lab |
 | Performance | `performance/ApplicationPerformanceSpec` | 7 | The application's own overhead stays within fixed limits, see section 6 |
 
@@ -59,14 +59,14 @@ These points are verified after a deployment, see the [installation and deployme
 
 ## 3. Frontend tests
 
-The frontend has 31 specifications with 191 tests. They run in headless Chrome with Karma.
+The frontend has 30 specifications with 178 tests. They run in headless Chrome with Karma.
 
 | Area | What it establishes |
 |---|---|
-| Page frame and routes | The tabs shown for each combination of permissions, the notice for a disabled user, the route guards |
+| Page frame and routes | The tabs shown for each combination of permissions, the route guards |
 | Chat | Sending a question, showing tables, messages and SQL, the domain picker, the history of conversations, feedback, export |
 | GPM | Filters, sorting, paging, the dialog of an event with the stage pipeline, the communication path with its times and the details shown for a stage or a step |
-| Admin | Prompt versions, users and roles, metrics |
+| Admin | Prompt versions and metrics |
 | Services, pipes and helpers | The requests sent to the API, the formatting of dates and durations |
 
 HTTP calls are replaced by the testing module of Angular; no application server is needed.
@@ -113,24 +113,24 @@ The task is skipped when the environment variable `CHROME_BIN` does not point to
 
 The build measures coverage with JaCoCo. The task `check` fails when fewer than 60% of the instructions of the production code are covered. Code generated by Lombok is excluded from the measurement.
 
-| Measure | Required | Measured on 11 December 2026 |
+| Measure | Required | Measured on 12 December 2026 |
 |---|---|---|
-| Instructions | 60% by `check` | 92.2% |
-| Lines | 60% by the DevSecOps pipeline | 90.0% |
-| Branches | not enforced | 84.9% |
+| Instructions | 60% by `check` | 92% |
+| Lines | 60% by the DevSecOps pipeline | 90% |
+| Branches | not enforced | 84% |
 
-The measured values come from a run of all 352 tests.
+The measured values come from a run of all 344 tests.
 
 ### 5.2 Frontend
 
 Karma fails the test run when the coverage of statements, branches, functions or lines falls below 80%.
 
-| Measure | Required | Measured on 11 December 2026 |
+| Measure | Required | Measured on 12 December 2026 |
 |---|---|---|
-| Statements | 80% | 98.1% |
-| Branches | 80% | 89.8% |
-| Functions | 80% | 99.3% |
-| Lines | 80% | 98.7% |
+| Statements | 80% | 98% |
+| Branches | 80% | 89% |
+| Functions | 80% | 99% |
+| Lines | 80% | 99% |
 
 ## 6. Performance limits
 
@@ -138,15 +138,15 @@ The performance specification measures the work of the application server itself
 
 The limits are set far above the measured values on purpose. A failure indicates a real regression and not a busy build machine.
 
-| Scenario | Limit | Measured on 11 December 2026 |
+| Scenario | Limit | Measured on 12 December 2026 |
 |---|---|---|
-| A page of the event list from an audit log of 20,000 events | 95th percentile below 1 s | About 50 ms |
+| A page of the event list from an audit log of 20,000 events | 95th percentile below 1 s | About 70 ms |
 | A filtered and sorted page of the event list | 95th percentile below 2 s | About 30 ms |
-| Metrics of 30 days over 20,000 events | 95th percentile below 5 s | About 100 ms |
+| Metrics of 30 days over 20,000 events | 95th percentile below 5 s | About 120 ms |
 | The prompt versions of a domain with their use, from an audit log of 20,000 events | 95th percentile below 1 s | About 20 ms |
-| An answer of 5,000 rows, cut to the first 50 rows for the chat and for the event details | Question below 10 s; event details 95th percentile below 2 s | Question about 0.2 s; details about 20 ms |
-| 200 consecutive questions through the whole chat flow | 95th percentile below 1 s | About 30 ms |
-| 40 users asking five questions each at the same time, with 50 ms in AI Lab and 20 ms in the data service | All 200 questions answered and recorded with their timings, 95th percentile below 5 s, total below 30 s | 95th percentile about 0.3 s, total about 1.2 s |
+| An answer of 5,000 rows, cut to the first 50 rows for the chat and for the event details | Question below 10 s; event details 95th percentile below 2 s | Question about 0.3 s; details about 20 ms |
+| 200 consecutive questions through the whole chat flow | 95th percentile below 1 s | About 40 ms |
+| 40 users asking five questions each at the same time, with 50 ms in AI Lab and 20 ms in the data service | All 200 questions answered and recorded with their timings, 95th percentile below 5 s, total below 30 s | 95th percentile about 0.3 s, total about 1.4 s |
 
 The measured values are printed to the output of the specification and appear in the test report.
 

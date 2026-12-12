@@ -5,7 +5,7 @@
 | **Document** | Architecture and request flow |
 | **Application** | `maker-chat-gui` (AIden) |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 11 December 2026 |
+| **Last updated** | 12 December 2026 |
 
 This document describes the components of AIden, the path one question takes through them, and how the Global Production Management (GPM) view presents that path for a single event. It is written from the code of this repository and of the KDB data service.
 
@@ -26,12 +26,12 @@ This document describes the components of AIden, the path one question takes thr
 | Component | Responsibility | Location |
 |---|---|---|
 | AIden GUI, browser | Angular application with the Chat, GPM and Admin tabs. It sends one request per question and shows the answer. | `frontend/` |
-| AIden GUI, server | Spring Boot application packaged as a WAR. It serves the Angular application and the REST API under `/api`, runs the chat flow, and owns prompt versions, roles, metrics and the event log. | `backend/` |
+| AIden GUI, server | Spring Boot application packaged as a WAR. It serves the Angular application and the REST API under `/api`, runs the chat flow, and owns prompt versions, metrics and the event log. | `backend/` |
 | Audit database | Oracle schema owned by the GUI server. It holds the event log, the prompt versions per domain, the active version per domain, the user profiles and the role mapping. | BBH infrastructure |
 | AI Lab Proxy and LLM | AI Lab turns a question and a system prompt into SQL. The GUI server calls the AI Lab endpoint; AI Lab calls the language model. | AI Lab |
 | Data services | One service per database. A data service receives SQL, runs it against its database and returns a data table. The KDB data service is in use; an Oracle data service is configured without a domain. | separate repositories |
 | IDF | SPARQL endpoint used for the Fund Accounting domain, which is answered from prepared queries. | BBH infrastructure |
-| BBH entitlements | OAuth2 and the API gateway supply the identity and the permissions of the user. | BBH infrastructure |
+| BBH entitlements | The single sign-on supplies the identity of the user and the product permissions with the session. Users, their permissions and their roles are administered in AdminLite. | BBH infrastructure |
 
 The GUI server selects the data service by the domain of the question. The assignment is configuration (`api.backends.<name>.domains`), so a further database is added by registering its service and its domains, without a change to the flow described below.
 
@@ -44,7 +44,7 @@ The diagram shows a question of a domain that is served by a data service, from 
 | Step | From | To | What happens |
 |---|---|---|---|
 | 1 | Business user | GUI, browser | The user selects a domain and asks a question. |
-| 2 | GUI, browser | GUI, server | `POST /api/chat` with the question, the domain and, for a follow-up question, the chat group. The server checks that the user is not disabled. |
+| 2 | GUI, browser | GUI, server | `POST /api/chat` with the question, the domain and, for a follow-up question, the chat group. |
 | 3 | GUI, server | Audit database | The server registers the event with a request ID and records `REQUEST_TIMESTAMP`. It then reads the active prompt version of the domain and the user context, and stores the number of that version with the event. |
 | 4 | GUI, server | AI Lab Proxy | The server sends the question and the system prompt of the version stored with the event. If the domain has no active prompt, the prompt built into the application is used. |
 | 5 | AI Lab Proxy | LLM | AI Lab forwards the request to the language model. |
@@ -167,7 +167,7 @@ A step has one of five results:
 | Not reached | The request stopped before this step. |
 | Not known | The step lies inside a called service whose call failed, so the GUI server cannot tell whether it took place. The log of the called service records it under the trace ID of the request. |
 
-The view is served by `GET /api/gpm/events/{eventId}`, described in the [API reference](API.md), section 8.2. The answer contains the stages, the participants and the path, so other tools can use the same data.
+The view is served by `GET /api/gpm/events/{eventId}`, described in the [API reference](API.md), section 7.2. The answer contains the stages, the participants and the path, so other tools can use the same data.
 
 ## Known limitations
 

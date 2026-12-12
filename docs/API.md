@@ -5,7 +5,7 @@
 | **Document** | API reference |
 | **Application** | `maker-chat-gui` (AIden) |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 11 December 2026 |
+| **Last updated** | 12 December 2026 |
 
 ## 1. Overview
 
@@ -18,7 +18,7 @@ The application server of AIden offers one REST API under `/api`. The Angular ap
 | Authentication | Session of the BBH single sign-on. Every request requires an authenticated session. |
 | Authorisation | By permission of the user, see section 2.2 |
 | Format | JSON (`application/json`), unless stated otherwise |
-| Machine-readable description | OpenAPI 3.1, see section 9 |
+| Machine-readable description | OpenAPI 3.1, see section 8 |
 
 ### 1.1 Operations
 
@@ -26,27 +26,20 @@ The application server of AIden offers one REST API under `/api`. The Angular ap
 |---|---|---|---|
 | `GET` | `/api/user/info` | Name and domains of the signed-in user | Every user |
 | `GET` | `/api/access` | Areas the signed-in user may open | Every user |
-| `POST` | `/api/chat` | Ask a question | Not disabled |
-| `GET` | `/api/chat-history/all` | Conversations of the signed-in user | Not disabled |
-| `GET` | `/api/chat-history/meta-data/{groupId}` | One conversation without its events | Not disabled |
-| `GET` | `/api/chat-history/detailed/{groupId}` | One conversation with its events | Not disabled |
-| `GET` | `/api/export/csv/{eventId}` | Result of an event as CSV | Not disabled |
-| `GET` | `/api/export/xlsx/{eventId}` | Result of an event as Excel workbook | Not disabled |
-| `GET` | `/api/feedback/reasons` | Reasons for negative feedback | Not disabled |
-| `POST` | `/api/feedback` | Rate an answer | Not disabled |
+| `POST` | `/api/chat` | Ask a question | Every user |
+| `GET` | `/api/chat-history/all` | Conversations of the signed-in user | Every user |
+| `GET` | `/api/chat-history/meta-data/{groupId}` | One conversation without its events | Every user |
+| `GET` | `/api/chat-history/detailed/{groupId}` | One conversation with its events | Every user |
+| `GET` | `/api/export/csv/{eventId}` | Result of an event as CSV | Every user |
+| `GET` | `/api/export/xlsx/{eventId}` | Result of an event as Excel workbook | Every user |
+| `GET` | `/api/feedback/reasons` | Reasons for negative feedback | Every user |
+| `POST` | `/api/feedback` | Rate an answer | Every user |
 | `GET` | `/api/admin/domains` | Domains with active prompt version and data service | Administrator |
 | `GET` | `/api/admin/domains/{domainId}/prompts` | Prompt versions of a domain | Administrator |
 | `POST` | `/api/admin/domains/{domainId}/prompts` | Add a prompt as a new version | Administrator |
 | `PUT` | `/api/admin/prompts/{id}` | Edit a prompt version | Administrator |
 | `PUT` | `/api/admin/prompts/{id}/active` | Make a version the active one | Administrator |
 | `DELETE` | `/api/admin/prompts/{id}` | Delete a version that is not active | Administrator |
-| `GET` | `/api/admin/users` | Users with permissions | Administrator |
-| `POST` | `/api/admin/users` | Add a user | Administrator |
-| `PUT` | `/api/admin/users/{id}` | Edit, disable or enable a user | Administrator |
-| `GET` | `/api/admin/roles` | Role mappings | Administrator |
-| `POST` | `/api/admin/roles` | Add a role mapping | Administrator |
-| `PUT` | `/api/admin/roles/{id}` | Edit a role mapping | Administrator |
-| `DELETE` | `/api/admin/roles/{id}` | Delete a role mapping | Administrator |
 | `GET` | `/api/admin/metrics` | Usage metrics | Administrator |
 | `GET` | `/api/gpm/events` | Event list | GPM |
 | `GET` | `/api/gpm/events/{eventId}` | Stages and communication path of an event | GPM |
@@ -64,9 +57,10 @@ Requests without an authenticated session are handled by the BBH single sign-on 
 | Access | Rule |
 |---|---|
 | Every user | An authenticated session |
-| Not disabled | The user is not marked as disabled in the Admin panel |
-| GPM | The user holds the GPM permission or is an administrator, and is not disabled |
-| Administrator | The user holds the admin permission and is not disabled |
+| GPM | The session of the user carries the GPM permission or the admin permission |
+| Administrator | The session of the user carries the admin permission |
+
+The permissions of a user are the product permissions that the BBH single sign-on supplies with the session. Users, their permissions and their roles are administered in AdminLite; the API has no operations for them. The names of the two permissions are configured, see the [backend guide](BACKEND.md), section 6.
 
 A request that breaks a rule is answered with HTTP 403 and a problem document:
 
@@ -75,8 +69,8 @@ A request that breaks a rule is answered with HTTP 403 and a problem document:
   "type": "about:blank",
   "title": "Forbidden",
   "status": 403,
-  "detail": "User A100002 has no access to /api/admin/users",
-  "instance": "/api/admin/users"
+  "detail": "User A100002 has no access to /api/admin/metrics",
+  "instance": "/api/admin/metrics"
 }
 ```
 
@@ -103,7 +97,7 @@ Returns the name of the signed-in user, as supplied by the single sign-on and in
 
 ```json
 {
-  "name": "LOCAL01",
+  "name": "A100001",
   "domains": [
     { "id": 2, "name": "Foreign Exchange" },
     { "id": 3, "name": "Fund Accounting Central Pricing" }
@@ -122,7 +116,7 @@ Returns the name of the signed-in user, as supplied by the single sign-on and in
 `GET /api/access`
 
 ```json
-{ "lanId": "A100001", "admin": false, "gpm": true, "disabled": false }
+{ "lanId": "A100001", "admin": false, "gpm": true }
 ```
 
 | Field | Description |
@@ -130,7 +124,6 @@ Returns the name of the signed-in user, as supplied by the single sign-on and in
 | `lanId` | LAN ID of the signed-in user |
 | `admin` | The user may open the Admin panel |
 | `gpm` | The user may open the GPM view |
-| `disabled` | The user has been disabled. `admin` and `gpm` are then `false`, and the chat operations answer HTTP 403. |
 
 ## 4. Chat
 
@@ -214,7 +207,7 @@ Answer when the database rejected the statement:
 | Status | Meaning |
 |---|---|
 | `200 OK` | The question was registered as an event. The outcome is in the body. |
-| `403 Forbidden` | The user is disabled, or the CSRF token is missing |
+| `403 Forbidden` | The CSRF token is missing |
 | `500 Internal Server Error` | The question is empty. No event is registered. |
 
 ### 4.2 Conversations
@@ -354,63 +347,7 @@ curl -X POST https://<host>/api/admin/domains/2/prompts \
 | `409 Conflict` | `Prompt version <number> has been used by requests and cannot be deleted.` | Attempt to delete a used version |
 | `409 Conflict` | `The active prompt cannot be deleted. Activate another version first.` | Attempt to delete the active version that is not used |
 
-## 6. Admin panel: users and roles
-
-### 6.1 Users
-
-`UserInfo`
-
-| Field | Description |
-|---|---|
-| `id` | Identifier of the user |
-| `lanId` | LAN ID, in upper case |
-| `name` | Display name |
-| `permissions` | Permissions stored for the user, in lower case, for example `read`, `gpm`, `admin` |
-| `disabled` | `true` when the user has been disabled |
-
-`UserRequest`
-
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `lanId` | string | yes, not blank | LAN ID. Stored in upper case. |
-| `name` | string | no | Display name. Without it the LAN ID is used. |
-| `permissions` | array of strings | no | Permissions. Stored in lower case without duplicates. |
-| `disabled` | boolean | no, default `false` | Disables the user |
-
-| Operation | Request body | Response |
-|---|---|---|
-| `GET /api/admin/users` | | `UserInfo[]` |
-| `POST /api/admin/users` | `UserRequest` | `UserInfo` |
-| `PUT /api/admin/users/{id}` | `UserRequest` | `UserInfo` |
-
-A user is disabled and enabled with `PUT` and the field `disabled`. A disabled user keeps the stored permissions, but may use neither the chat functions nor the restricted areas. Users are not deleted, because the event log refers to them.
-
-| Status | `detail` | Meaning |
-|---|---|---|
-| `400 Bad Request` | `lanId must not be blank` | The LAN ID is missing |
-| `404 Not Found` | `User <id> not found` | Unknown user |
-| `409 Conflict` | `User <LAN ID> already exists` | Another user has the LAN ID |
-
-### 6.2 Role mappings
-
-A role mapping assigns a configuration to a role of the BBH entitlement system.
-
-| Field of `RoleInfo` | Description |
-|---|---|
-| `id` | Identifier of the mapping |
-| `role` | Name of the AdminLite role |
-| `configId` | Identifier of the configuration |
-
-`RoleRequest` has the fields `role` (string, not blank) and `configId` (integer, required).
-
-| Operation | Request body | Response |
-|---|---|---|
-| `GET /api/admin/roles` | | `RoleInfo[]` |
-| `POST /api/admin/roles` | `RoleRequest` | `RoleInfo` |
-| `PUT /api/admin/roles/{id}` | `RoleRequest` | `RoleInfo` |
-| `DELETE /api/admin/roles/{id}` | | empty |
-
-## 7. Admin panel: metrics
+## 6. Admin panel: metrics
 
 `GET /api/admin/metrics`
 
@@ -429,7 +366,7 @@ A role mapping assigns a configuration to a role of the BBH entitlement system.
 | `perDomain` | One `Bucket` per domain; the key is the identifier of the domain |
 | `p95AiMs` | 95th percentile of the AI Lab round trip, in milliseconds |
 | `p95BackendMs` | 95th percentile of the data service round trip, in milliseconds |
-| `recentFailures` | The five most recent failed events, as `EventRow` of section 8.1 |
+| `recentFailures` | The five most recent failed events, as `EventRow` of section 7.1 |
 
 `Bucket`
 
@@ -457,9 +394,9 @@ A request counts as failed when it did not end with a result table. Requests of 
 
 A parameter that is not a date is answered with HTTP 400 and the detail `Failed to convert 'from' with value: '<value>'`.
 
-## 8. GPM view
+## 7. GPM view
 
-### 8.1 Event list
+### 7.1 Event list
 
 `GET /api/gpm/events`
 
@@ -506,7 +443,7 @@ The response has the fields `content`, an array of `EventRow`, and `totalElement
 }
 ```
 
-### 8.2 Event details
+### 7.2 Event details
 
 `GET /api/gpm/events/{eventId}`
 
@@ -603,11 +540,11 @@ Example of the step that reports a database error:
 
 An unknown event is answered with HTTP 404 and the detail `Event <id> not found`.
 
-## 9. OpenAPI
+## 8. OpenAPI
 
 | Address | Content |
 |---|---|
 | `/v3/api-docs` | OpenAPI 3.1 document of all operations |
 | `/swagger-ui.html` | Swagger UI |
 
-The operations of sections 5 to 8 carry a summary and are grouped as "Admin panel" and "GPM view". Both addresses can be switched off, see the [installation and deployment guide](SETUP.md), section 4.2.
+The operations of sections 5 to 7 carry a summary and are grouped as "Admin panel" and "GPM view". Both addresses can be switched off, see the [installation and deployment guide](SETUP.md), section 4.2.
