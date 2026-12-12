@@ -18,16 +18,10 @@ java {
     toolchain { languageVersion = JavaLanguageVersion.of(17) }
 }
 
-ext.outsideBbh = providers.gradleProperty('outsideBbh').map { it != 'false' }.getOrElse(false)
-
 repositories {
-    if (outsideBbh) {
-        mavenCentral()
-    } else {
-        maven {
-            url = uri("https://tools.bbh.com/nexus/repository/maven-public/")
-            allowInsecureProtocol = false
-        }
+    maven {
+        url = uri("https://tools.bbh.com/nexus/repository/maven-public/")
+        allowInsecureProtocol = false
     }
 }
 
@@ -76,8 +70,7 @@ project(':frontend') {
         description = 'npm ci (uses package-lock.json)'
         workingDir = project.projectDir
         inputs.files("package.json", "package-lock.json")
-        def lockedOrFreshInstall = [file('package-lock.json').exists() ? 'ci' : 'install', '--no-audit', '--no-fund', '--verbose']
-        commandLine = nmpCmd + (rootProject.ext.outsideBbh ? ['run', 'install:local'] : lockedOrFreshInstall)
+        commandLine = nmpCmd + [file('package-lock.json').exists() ? 'ci' : 'install', '--no-audit', '--no-fund', '--verbose']
         outputs.dir("node_modules")
     }
 
@@ -87,12 +80,10 @@ project(':frontend') {
         description = 'Build Angular (production) using npx ng'
         workingDir = project.projectDir
         inputs.dir("src")
-        inputs.dir("local-v6")
         inputs.files("angular.json", "package.json", "package-lock.json")
-        commandLine = rootProject.ext.outsideBbh ? nmpCmd + ['run', 'build:local']
-                : npxCmd + ['ng', 'build', '--configuration=production']
+        commandLine = npxCmd + ['ng', 'build', '--configuration=production']
         outputs.dir("dist")
-        doFirst { logger.lifecycle("Executing: ${commandLine.join(' ')}") }
+        doFirst { logger.lifecycle("Executing: npx ng build --configuration=production") }
     }
 
     tasks.register('testAngular', Exec) {
@@ -100,8 +91,7 @@ project(':frontend') {
         group = 'verification'
         description = 'Run Angular unit tests headless via npx ng (ChromeHeadless)'
         workingDir = project.projectDir
-        commandLine = rootProject.ext.outsideBbh ? nmpCmd + ['run', 'test:local']
-                : npxCmd + ['ng', 'test', '--watch=false', '--browsers=ChromeHeadless', '--code-coverage']
+        commandLine = npxCmd + ['ng', 'test', '--watch=false', '--browsers=ChromeHeadless', '--code-coverage']
         onlyIf {
             def chromeBin = System.getenv('CHROME_BIN')
             if (!chromeBin || !(new File(chromeBin)).exists()) {
@@ -110,7 +100,7 @@ project(':frontend') {
             }
             true
         }
-        doFirst { logger.lifecycle("Executing: ${commandLine.join(' ')}") }
+        doFirst { logger.lifecycle("Executing: npx ng test '--watch=false --browsers=ChromeHeadless --code-coverage") }
     }
 
     tasks.register('copyToBackend', Copy) {

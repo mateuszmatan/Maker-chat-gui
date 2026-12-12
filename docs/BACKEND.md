@@ -5,7 +5,7 @@
 | **Document** | Backend guide |
 | **Application** | `maker-chat-gui` (AIden), module `backend` |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 11 December 2026 |
+| **Last updated** | 12 December 2026 |
 
 ## 1. Scope
 
@@ -47,7 +47,6 @@ All production code is in the package `com.bbh.itss.makerchat` under `backend/sr
 | Source set | Content |
 |---|---|
 | `backend/src/main/resources` | `application.yaml` and the profile files |
-| `backend/src/outsideBbh` | Stand-ins for BBH platform libraries, the profile `outside`, demonstration data and local stand-ins for AI Lab and the data service. Compiled only with `-PoutsideBbh`. |
 | `backend/src/test/groovy` | Spock specifications, see the [testing guide](TESTING.md) |
 
 ## 4. Chat flow

@@ -5,7 +5,7 @@
 | **Document** | Frontend guide |
 | **Application** | `maker-chat-gui` (AIden), module `frontend` |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 11 December 2026 |
+| **Last updated** | 12 December 2026 |
 
 ## 1. Scope
 
@@ -41,7 +41,6 @@ The tabs are independent views. GPM and Admin are loaded only when the user open
 | `src/app/pipes/`, `src/app/shared/` | Date and duration formatting, the dialog component |
 | `src/environments/` | Settings per build configuration |
 | `src/styles.css` | Global styles and the colour palette |
-| `local-v6/` | Stand-ins for the v6 packages, see section 7 |
 
 ## 4. Views
 
@@ -78,7 +77,7 @@ Pointing at a stage or at a step shows what it received and returned. The emphas
 
 ## 5. v6 component library
 
-The application uses the BBH v6 packages wherever they offer a fitting component.
+The application uses the BBH v6 packages wherever they offer a fitting component. The packages of the scope `@v6` are installed from the BBH npm registry, see the [installation and deployment guide](SETUP.md), section 3.2.
 
 | Element | Package | Bound inputs and outputs | Used in |
 |---|---|---|---|
@@ -97,7 +96,7 @@ The application uses the BBH v6 packages wherever they offer a fitting component
 | `V6GlobalToastService` | `@v6/v6-toast` | | Notifications |
 | `v6RegisterIcons` | `@v6/v6-icons` | | Icon set of the v6 components |
 
-The inputs and outputs are those of the API reference of the library. The API reference names the components but not their elements. The elements `v6-pop-over`, `v6-single-select` and `v6-loader` and the directive `v6Tooltip` were already in use in the application. The names of the other elements are derived from the component names by the naming rule of the library, for example Table Tabs becomes `v6-table-tabs`. They are to be confirmed against the examples in the documentation of the library. When the library names an element differently, the template that uses it and the stand-in in `local-v6` must be changed together.
+The inputs and outputs are those of the API reference of the library. The API reference names the components but not their elements. The elements `v6-pop-over`, `v6-single-select` and `v6-loader` and the directive `v6Tooltip` were already in use in the application. The names of the other elements are derived from the component names by the naming rule of the library, for example Table Tabs becomes `v6-table-tabs`. They are to be confirmed against the examples in the documentation of the library. When the library names an element differently, the template that uses it must be changed.
 
 The header and the footer take the tenant, the name of the application and the link of the footer from `environment.commonHeaderFooter` and `environment.hubName` in `src/environments`. The values of `tenant` and `footerLinkUrl` are to be confirmed for each environment.
 
@@ -112,23 +111,7 @@ The look of the application follows the BBH brand: dark blue and slate for struc
 - Component style sheets contain only what is specific to one component.
 - Layout uses flexible boxes and grids that adapt to the width of the window. Long text, such as prompts and SQL, wraps or scrolls inside its own area and does not widen the page.
 
-## 7. Building outside the BBH network
-
-The `@v6` packages are available from the BBH npm registry only. For builds outside the BBH network the directory `local-v6` contains a stand-in for every v6 package the application imports.
-
-| Element | Role |
-|---|---|
-| `local-v6/<package>/index.ts` | Stand-in with the modules, components, services and types the application uses from the package. A stand-in implements only the inputs and outputs the application binds. |
-| `local-v6/theme.css` | Styles of the stand-ins |
-| `tsconfig.local.json`, `tsconfig.spec.local.json` | Map imports from `@v6/*` to `local-v6/*` |
-| Angular configuration `local` in `angular.json` | Selects the two files above and the style sheets of the stand-ins |
-| npm scripts `install:local`, `start:local`, `build:local`, `test:local` | Install, serve, build and test with the configuration `local` |
-
-The stand-ins are not part of a build inside the BBH network: without the configuration `local`, the imports resolve to the installed `@v6` packages. Application code must not import from `local-v6` directly.
-
-When the application starts to use a further input, output or component of a v6 package, the stand-in must be extended with it, otherwise the build with the configuration `local` fails.
-
-## 8. Access to the API
+## 7. Access to the API
 
 | Service | Operations |
 |---|---|
@@ -144,7 +127,7 @@ When the application starts to use a further input, output or component of a v6 
 
 The tabs and the route guards rely on `GET /api/access`. They are a convenience for the user; the application server enforces the same rules for every request.
 
-## 9. Commands
+## 8. Commands
 
 Run in the directory `frontend`. The Gradle tasks that wrap these commands are listed in the [installation and deployment guide](SETUP.md), section 3.1.
 
@@ -154,16 +137,12 @@ Run in the directory `frontend`. The Gradle tasks that wrap these commands are l
 | `npm run start:proxy` | Development server that forwards `/api` to an application server on `http://localhost:8080` |
 | `npm run build` | Production build into `dist` |
 | `npm test` | Unit tests in headless Chrome with coverage |
-| `npm run install:local` | Installation outside the BBH network |
-| `npm run start:local` | Development server with the v6 stand-ins and the forwarding of `/api` |
-| `npm run build:local` | Production build with the v6 stand-ins |
-| `npm run test:local` | Unit tests with the v6 stand-ins |
 
-## 10. Tests
+## 9. Tests
 
 Unit tests are written with Jasmine and run with Karma in headless Chrome. Every component, service and pipe has a specification next to it (`*.spec.ts`). The build fails when the coverage of statements, branches, functions or lines falls below 80%. Details are in the [testing guide](TESTING.md).
 
-## 11. Conventions
+## 10. Conventions
 
 - Standalone components; no NgModules of the application.
 - State of a view in signals (`signal`, `computed`); inputs and outputs with `input()` and `output()`.

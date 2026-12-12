@@ -5,7 +5,7 @@
 | **Document** | Application overview |
 | **Application** | `maker-chat-gui` (AIden) |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 11 December 2026 |
+| **Last updated** | 12 December 2026 |
 
 ## 1. Purpose
 
@@ -44,26 +44,17 @@ The components, the path of one question through them and the timing of every st
 - **GPM view (Global Production Management).** The event log as a table that can be sorted and filtered, with the LAN ID, the date and time of execution and the first 30 characters of the prompt. The details of an event show the processing stages as a pipeline and the whole communication path, with the result and the time of every measured step and with the details that explain a failure.
 - **Several data services.** One data service per database. The service is selected by the domain of the question through configuration.
 - **API description.** The REST API is published as OpenAPI 3.1 with an interactive Swagger UI.
-- **One code base for two build environments.** The application builds inside the BBH network and, with one build property, on a workstation outside it.
 
 ## 4. Quick start
 
-### 4.1 Outside the BBH network
-
-```bash
-gradle -PoutsideBbh :backend:bootRun
-```
-
-The command installs the frontend dependencies, builds the Angular application and starts the application server on `http://localhost:8080` with an in-memory database, demonstration data and local stand-ins for the single sign-on, AI Lab and the data service. No BBH system is contacted. Use `./gradlew` instead of `gradle` when the checkout contains the Gradle wrapper.
-
-### 4.2 Inside the BBH network
+The application is built and run inside the BBH network. The build resolves its Java libraries, its Gradle plugins and its npm packages, including the `@v6` component library, from the BBH repositories.
 
 ```bash
 ./gradlew clean check :backend:bootWar
 java -jar backend/build/libs/makerchat.war --spring.profiles.active=local
 ```
 
-The first command runs the backend tests with the coverage requirement, builds the frontend and packages both into `backend/build/libs/makerchat.war`.
+The first command runs the backend tests with the coverage requirement, builds the frontend and packages both into `backend/build/libs/makerchat.war`. The second command starts the application server on `http://localhost:8080` with the profile `local`.
 
 Prerequisites, configuration, the container image and the deployment pipelines are described in the [installation and deployment guide](docs/SETUP.md).
 
@@ -72,9 +63,7 @@ Prerequisites, configuration, the container image and the deployment pipelines a
 | Path | Content |
 |---|---|
 | `frontend/` | Angular application |
-| `frontend/local-v6/` | Stand-ins for the BBH v6 component packages, used only by builds outside the BBH network |
 | `backend/` | Spring Boot application server, packaged as a WAR |
-| `backend/src/outsideBbh/` | Stand-ins for BBH platform libraries and the demonstration set-up, used only by builds outside the BBH network |
 | `docs/` | Documentation |
 | `build.gradle`, `settings.gradle`, `backend/build.gradle` | Gradle multi-module build |
 | `Jenkinsfile*`, `config.yaml`, `helper.groovy`, `params.groovy` | Jenkins pipelines and their parameters |
@@ -85,9 +74,9 @@ Prerequisites, configuration, the container image and the deployment pipelines a
 | Document | Content |
 |---|---|
 | [Architecture and request flow](docs/ARCHITECTURE.md) | Components, communication diagram, the path of a question with the time of each step, the presentation of that path in the GPM view |
-| [Installation and deployment guide](docs/SETUP.md) | Prerequisites, build inside and outside the BBH network, configuration, local run, container image, deployment to OpenShift, operation and troubleshooting |
+| [Installation and deployment guide](docs/SETUP.md) | Prerequisites, build, configuration, local run, container image, deployment to OpenShift, operation and troubleshooting |
 | [Backend guide](docs/BACKEND.md) | Structure of the application server, chat flow, data services, prompt versions, permissions, audit data, metrics |
-| [Frontend guide](docs/FRONTEND.md) | Structure of the Angular application, views, use of the v6 component library, styling, local stand-ins |
+| [Frontend guide](docs/FRONTEND.md) | Structure of the Angular application, views, use of the v6 component library, styling |
 | [API reference](docs/API.md) | All REST endpoints with requests, responses, errors and examples |
 | [Testing guide](docs/TESTING.md) | Test levels, how to run them, coverage requirement, performance limits |
 
@@ -98,7 +87,7 @@ Prerequisites, configuration, the container image and the deployment pipelines a
 | Language and runtime | Java 17, TypeScript 5.9 |
 | Application server | Spring Boot 3.5 (Spring MVC, Spring Data JPA, WebClient), packaged as an executable WAR |
 | User interface | Angular 20 with standalone components, BBH v6 component library, Bootstrap 5 |
-| Audit database | Oracle; H2 for tests and for the local run outside the BBH network |
+| Audit database | Oracle; H2 for the automated tests |
 | API description | springdoc-openapi (OpenAPI 3.1, Swagger UI) |
 | Build and delivery | Gradle multi-module build, Jenkins pipelines, OpenShift |
 | Tests | Spock (Groovy) with JaCoCo coverage for the backend, Jasmine and Karma for the frontend |

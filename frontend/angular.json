@@ -61,19 +61,9 @@
               "aot": false,
               "extractLicenses": true,
               "vendorChunk": false
-            },
-            "local": {
-              "tsConfig": "tsconfig.local.json",
-              "assets": [
-                "src/assets"
-              ],
-              "styles": [
-                "./node_modules/bootstrap/dist/css/bootstrap.min.css",
-                "local-v6/theme.css",
-                "src/styles.css"
-              ]
             }
           }
+
         },
         "serve": {
           "builder": "@angular-devkit/build-angular:dev-server",
@@ -86,9 +76,6 @@
             },
             "development": {
               "buildTarget": "makerchat:build:development"
-            },
-            "local": {
-              "buildTarget": "makerchat:build:development,local"
             }
           }
         },
@@ -108,22 +95,6 @@
               "src/styles.css"
             ],
             "scripts": []
-          },
-          "configurations": {
-            "local": {
-              "tsConfig": "tsconfig.spec.local.json",
-              "assets": [
-                "src/assets"
-              ],
-              "styles": [
-                "./node_modules/bootstrap/dist/css/bootstrap.min.css",
-                "local-v6/theme.css",
-                "src/styles.css"
-              ],
-              "codeCoverageExclude": [
-                "local-v6/**"
-              ]
-            }
           }
         },
         "lint": {

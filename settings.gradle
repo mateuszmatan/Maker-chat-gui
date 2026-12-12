@@ -1,28 +1,9 @@
 pluginManagement {
-    def outsideBbh = providers.gradleProperty('outsideBbh').map { it != 'false' }.getOrElse(false)
-    if (outsideBbh) {
-        ['http', 'https'].each { scheme ->
-            def proxy = System.getenv("${scheme.toUpperCase()}_PROXY") ?: System.getenv("${scheme}_proxy")
-            def uri = proxy ? URI.create(proxy) : null
-            if (uri?.host) {
-                System.setProperty("${scheme}.proxyHost", uri.host)
-                System.setProperty("${scheme}.proxyPort", "${uri.port > 0 ? uri.port : 80}")
-            } else {
-                System.clearProperty("${scheme}.proxyHost")
-                System.clearProperty("${scheme}.proxyPort")
-            }
-        }
-    }
     repositories {
-        if (!outsideBbh) {
-            maven { url = 'https://tools.bbh.com/nexus/content/groups/public' }
-            maven { url = uri("https://tools.bbh.com/nexus/repository/gradle-plugins/") }
-            maven { url = uri("https://tools.bbh.com/nexus/repository/maven-public/") }
-        }
+        maven { url = 'https://tools.bbh.com/nexus/content/groups/public' }
+        maven { url = uri("https://tools.bbh.com/nexus/repository/gradle-plugins/") }
+        maven { url = uri("https://tools.bbh.com/nexus/repository/maven-public/") }
         gradlePluginPortal()
-        if (outsideBbh) {
-            mavenCentral()
-        }
     }
 }
 
