@@ -80,6 +80,8 @@ Prerequisites, configuration, the container image and the deployment pipelines a
 | [API reference](docs/API.md) | All REST endpoints with requests, responses, errors and examples |
 | [Testing guide](docs/TESTING.md) | Test levels, how to run them, coverage requirement, performance limits |
 
+The diagrams are kept in the documents as source in Mermaid notation. The documentation contains no image files.
+
 ## 7. Technology
 
 | Area | Choice |

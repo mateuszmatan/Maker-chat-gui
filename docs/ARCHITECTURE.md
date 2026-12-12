@@ -7,7 +7,7 @@
 | **Applies to** | Version 1.0.0 |
 | **Last updated** | 12 December 2026 |
 
-This document describes the components of AIden, the path one question takes through them, and how the Global Production Management (GPM) view presents that path for a single event. It is written from the code of this repository and of the KDB data service.
+This document describes the components of AIden, the path one question takes through them, and how the Global Production Management (GPM) view presents that path for a single event. It is written from the code of this repository and of the KDB data service. The diagrams are kept in this document as source in Mermaid notation, so that they are drawn from the source by any tool that supports the notation. The documentation contains no image files.
 
 ## Contents
 
@@ -21,7 +21,51 @@ This document describes the components of AIden, the path one question takes thr
 
 ## Components
 
-![Components of AIden and their connections](images/components.svg)
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 480}}}%%
+flowchart LR
+    users["Users<br/>business users, GPM, administrators"]
+    browser["AIden GUI, browser<br/>Angular application<br/>tabs: Chat, GPM, Admin"]
+    server["AIden GUI, server<br/>Spring Boot application, REST API under /api<br/>chat flow, prompt versions, metrics, event log"]
+    audit[("Audit database<br/>Oracle, owned by the GUI server")]
+    entitlements["BBH entitlements<br/>single sign-on, AdminLite<br/>users, permissions, roles"]
+
+    subgraph ailab["AI Lab"]
+        proxy["AI Lab Proxy<br/>turns a question into SQL"]
+        llm["LLM<br/>language model"]
+    end
+
+    subgraph backends["Data backends, one service per database"]
+        kdbService["KDB data service<br/>domain: Foreign Exchange"]
+        kdb[("KDB")]
+        oracleService["Oracle data service<br/>configured, no domain yet"]
+        oracle[("Oracle")]
+        nextService["Next data service<br/>added by configuration"]
+        nextDatabase[("Its database")]
+        idf["IDF<br/>domain: Fund Accounting<br/>prepared SPARQL queries, no LLM"]
+    end
+
+    users -- HTTPS --> browser
+    browser -- "REST /api/**" --> server
+    server -- "events, prompt versions" --> audit
+    server -- permissions --> entitlements
+    server -- "question + active system prompt" --> proxy
+    proxy -- prompt --> llm
+    server -- "SQL, POST /api/kdb/query" --> kdbService
+    kdbService -- "q over IPC" --> kdb
+    server -.-> oracleService
+    oracleService -.-> oracle
+    server -.-> nextService
+    nextService -.-> nextDatabase
+    server -- SPARQL --> idf
+
+    classDef repository stroke-width: 3px
+    classDef planned stroke-dasharray: 6 4
+    class browser,server repository
+    class oracleService,oracle,nextService,nextDatabase planned
+```
+
+The two components with the bold outline are built from this repository. A dashed outline marks a data service, with its database, that is not in use yet.
 
 | Component | Responsibility | Location |
 |---|---|---|
@@ -39,7 +83,50 @@ The GUI server selects the data service by the domain of the question. The assig
 
 The diagram shows a question of a domain that is served by a data service, from the business user to the answer on the screen.
 
-![Communication flow of one AIden request](images/request-flow.svg)
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Business user
+    box AIden GUI (this repository)
+        participant Browser as AIden GUI<br/>browser (Angular)
+        participant Server as AIden GUI<br/>server (Spring Boot)
+    end
+    participant Audit as Audit database<br/>Oracle
+    box AI Lab
+        participant Proxy as AI Lab Proxy
+        participant LLM
+    end
+    box Data backend
+        participant Service as Data service<br/>one per database
+        participant Database as Database<br/>KDB today
+    end
+
+    User->>Browser: Question
+    Browser->>Server: POST /api/chat
+    Server->>Audit: Register event (REQUEST_TIMESTAMP)
+    Note over Server: Select the active prompt version of the domain
+    rect rgba(128, 128, 128, 0.12)
+        Note over Server,LLM: AI Lab round trip
+        Server->>Proxy: Question + active system prompt (REQUEST_TO_LLM_TIMESTAMP)
+        Proxy->>LLM: Prompt
+        LLM-->>Proxy: SQL
+        Proxy-->>Server: SQL or rejection code
+    end
+    Server->>Audit: Store SQL (RESPONSE_FROM_LLM_TIMESTAMP)
+    Note over Server: Check the SQL before execution
+    rect rgba(128, 128, 128, 0.12)
+        Note over Server,Database: Data service round trip
+        Server->>Service: SQL with X-Request-Id (SQL_EXECUTION_TIMESTAMP)
+        Service->>Database: Translated statement
+        Database-->>Service: Rows
+        Service-->>Server: Data table, durationMs, traceId (SQL_RESPONSE_TIMESTAMP)
+    end
+    Server->>Audit: Store answer (RESPONSE_TIMESTAMP)
+    Server-->>Browser: Answer (ChatResponse)
+    Browser-->>User: Result table
+```
+
+A solid arrow is a request and a dashed arrow is a response. A name in capitals is the timestamp that the GUI server takes at that step and records in `FCT_EVENT_LOG`. The two shaded parts are the round trips that are measured as one span each, see [Timing](#timing).
 
 | Step | From | To | What happens |
 |---|---|---|---|
@@ -58,39 +145,6 @@ The diagram shows a question of a domain that is served by a data service, from 
 | 13 | GUI, server | Audit database | The server stores the answer and records `RESPONSE_TIMESTAMP`, together with the timestamps taken at steps 4, 9 and 12. |
 | 14 | GUI, server | GUI, browser | The server returns the answer: the data table, limited to the configured number of rows, and the SQL. |
 | 15 | GUI, browser | Business user | The browser shows the result table, or the message when the request stopped earlier. |
-
-The same sequence in Mermaid notation, for tools that render it:
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Business user
-    participant Browser as AIden GUI<br/>browser
-    participant Server as AIden GUI<br/>server
-    participant Audit as Audit database<br/>Oracle
-    participant Proxy as AI Lab Proxy
-    participant LLM
-    participant Service as Data service
-    participant Database
-
-    User->>Browser: Question
-    Browser->>Server: POST /api/chat
-    Server->>Audit: Register event (REQUEST_TIMESTAMP)
-    Note over Server: Select the active prompt version of the domain
-    Server->>Proxy: Question + active system prompt (REQUEST_TO_LLM_TIMESTAMP)
-    Proxy->>LLM: Prompt
-    LLM-->>Proxy: SQL
-    Proxy-->>Server: SQL or rejection code
-    Server->>Audit: Store SQL (RESPONSE_FROM_LLM_TIMESTAMP)
-    Note over Server: Check the SQL before execution
-    Server->>Service: SQL with X-Request-Id (SQL_EXECUTION_TIMESTAMP)
-    Service->>Database: Translated statement
-    Database-->>Service: Rows
-    Service-->>Server: Data table, durationMs, traceId (SQL_RESPONSE_TIMESTAMP)
-    Server->>Audit: Store answer (RESPONSE_TIMESTAMP)
-    Server-->>Browser: Answer (ChatResponse)
-    Browser-->>User: Result table
-```
 
 ## The short description and the implementation
 
@@ -151,10 +205,8 @@ In every case the path ends with steps 13 to 15: the message is stored in the au
 
 The GPM tab lists the events of the audit log. **Show details** opens one event with its processing stages and its communication path.
 
-![Event details in the GPM view](images/gpm-event-path.png)
-
 - **Processing stages** summarise the event in up to three stages, AIden GUI, AI Lab and the data backend, each with its result and its time.
-- **Communication path** lists every step of the diagram above in the order it travelled, drawn between the participants of the request. A bracket in the time column joins the steps that were measured together and carries their time. A time reported by the data service is shown next to its step.
+- **Communication path** lists every step of the [request flow](#request-flow) in the order it travelled, drawn between the participants of the request. A bracket in the time column joins the steps that were measured together and carries their time. A time reported by the data service is shown next to its step.
 - **Details.** Pointing at a stage or at a step, or selecting it with the keyboard, shows what it received and returned: the prompt and the metadata of the request, the generated SQL, the statement run by the data service, the data table, the error and the trace ID. The stage that stopped the request is selected when the event is opened.
 
 A step has one of five results:
