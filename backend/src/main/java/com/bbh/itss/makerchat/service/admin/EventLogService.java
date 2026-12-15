@@ -42,10 +42,13 @@ import org.springframework.web.server.ResponseStatusException;
 public class EventLogService {
     static final int MAX_METRIC_EVENTS = 100_000;
     static final int MAX_DETAIL_ROWS = 50;
+    static final int MAX_FAILURE_LENGTH = 200;
     private static final int RECENT_FAILURES = 5;
 
     private static final String SELECT = "select e.EVENT_ID, u.USER_LAN_ID, e.REQUEST_TIMESTAMP,"
-            + " to_char(substr(e.REQUEST_MESSAGE, 1, 30)), g.DOMAIN_ID, to_char(substr(e.RESPONSE_MESSAGE, 1, 1)),"
+            + " to_char(substr(e.REQUEST_MESSAGE, 1, 30)), g.DOMAIN_ID,"
+            + " case when to_char(substr(e.RESPONSE_MESSAGE, 1, 1)) in ('{', '[') then to_char(substr(e.RESPONSE_MESSAGE, 1, 1))"
+            + " else to_char(substr(e.RESPONSE_MESSAGE, 1, " + MAX_FAILURE_LENGTH + ")) end,"
             + " e.RESPONSE_TIMESTAMP, e.REQUEST_TO_LLM_TIMESTAMP, e.RESPONSE_FROM_LLM_TIMESTAMP,"
             + " e.SQL_EXECUTION_TIMESTAMP, e.SQL_RESPONSE_TIMESTAMP";
     private static final String FROM = " from FCT_EVENT_LOG e left join DIM_CHAT_GROUP g on g.GROUP_ID = e.GROUP_ID"
@@ -118,7 +121,7 @@ public class EventLogService {
         List<Hop> path = EventPath.of(e, backend != null, metadata,
                 isDataTable(response) ? tableDetails(e.getSqlExecuted(), response) : Map.of());
         return new EventDetails(new EventRow(e.getEventId(), lanId, e.getRequestTimestamp(), promptStart(e.getRequestMessage()),
-                domainId, !isDataTable(response), millis(e.getRequestTimestamp(), e.getResponseTimestamp())),
+                domainId, !isDataTable(response), millis(e.getRequestTimestamp(), e.getResponseTimestamp()), failure(response)),
                 EventPath.stages(path, backend), EventPath.participants(path, backend), path);
     }
 
@@ -144,7 +147,7 @@ public class EventLogService {
         return ((List<Object[]>) query.getResultList()).stream().map(r -> {
             LocalDateTime requested = toLocalDateTime(r[2]);
             return new Raw(new EventRow(toLong(r[0]), (String) r[1], requested, (String) r[3], toLong(r[4]),
-                    !isDataTable((String) r[5]), millis(requested, toLocalDateTime(r[6]))),
+                    !isDataTable((String) r[5]), millis(requested, toLocalDateTime(r[6])), failure((String) r[5])),
                     millis(toLocalDateTime(r[7]), toLocalDateTime(r[8])), millis(toLocalDateTime(r[9]), toLocalDateTime(r[10])));
         }).toList();
     }
@@ -160,6 +163,11 @@ public class EventLogService {
 
     static boolean isDataTable(String response) {
         return response != null && (response.startsWith("{") || response.startsWith("["));
+    }
+
+    static String failure(String response) {
+        return response == null || isDataTable(response) ? null
+                : response.substring(0, Math.min(MAX_FAILURE_LENGTH, response.length()));
     }
 
     private static String promptStart(String prompt) {

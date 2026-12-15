@@ -11,6 +11,7 @@ import org.springframework.web.reactive.function.client.ClientResponse
 import org.springframework.web.reactive.function.client.WebClient
 import reactor.core.publisher.Mono
 import spock.lang.Specification
+import spock.lang.Unroll
 
 import java.time.Duration
 
@@ -78,27 +79,34 @@ class KDBSqlServiceSpec extends Specification {
 
     def "an error answer that is not JSON is reported with its status"() {
         given:
-        def service = serviceAnswering(json(HttpStatus.BAD_GATEWAY, "<html>Bad gateway</html>"))
+        def service = serviceAnswering(json(HttpStatus.INTERNAL_SERVER_ERROR, "<html>Server error</html>"))
 
         when:
         service.querySql("http://data-service/api/kdb/query", "SELECT a", null)
 
         then:
         def failure = thrown(KdbQueryException)
-        failure.kdbError.startsWith("KDB service returned HTTP 502")
+        failure.kdbError.startsWith("KDB service returned HTTP 500")
         failure.kdbSql == null
     }
 
-    def "an unavailable data service is reported as temporarily unavailable"() {
+    @Unroll
+    def "HTTP #status in front of the data service means that the service is not available"() {
         given:
-        def service = serviceAnswering(json(HttpStatus.SERVICE_UNAVAILABLE, "maintenance"))
+        def service = serviceAnswering(json(status, body))
 
         when:
         service.querySql("http://data-service/api/kdb/query", "SELECT a", null)
 
         then:
         def failure = thrown(ServiceUnavailableException)
-        failure.message == "KDB service is temporarily unavailable (HTTP 503): maintenance"
+        failure.message == reason
+
+        where:
+        status                         | body                       || reason
+        HttpStatus.BAD_GATEWAY         | "<html>Bad gateway</html>" || "HTTP 502: <html>Bad gateway</html>"
+        HttpStatus.SERVICE_UNAVAILABLE | "maintenance"              || "HTTP 503: maintenance"
+        HttpStatus.GATEWAY_TIMEOUT     | ""                         || "HTTP 504"
     }
 
     def "a data service that does not answer in time is reported instead of blocking the request"() {
@@ -110,6 +118,6 @@ class KDBSqlServiceSpec extends Specification {
 
         then:
         def failure = thrown(ServiceUnavailableException)
-        failure.message == "The data service did not answer within 1 seconds"
+        failure.message == "no answer within 1 seconds"
     }
 }

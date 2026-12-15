@@ -3,9 +3,11 @@ package com.bbh.itss.makerchat.controller.admin
 import com.bbh.itss.makerchat.config.AccessConfig
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.Access
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.PromptRequest
+import com.bbh.itss.makerchat.dto.admin.AdminDtos.ServiceStatus
 import com.bbh.itss.makerchat.service.admin.AccessService
 import com.bbh.itss.makerchat.service.admin.EventLogService
 import com.bbh.itss.makerchat.service.admin.PromptAdminService
+import com.bbh.itss.makerchat.service.admin.ServiceStatusService
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.web.server.ResponseStatusException
@@ -15,14 +17,16 @@ import spock.lang.Specification
 import spock.lang.Unroll
 
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 class AdminControllerSpec extends Specification {
 
     def prompts = Mock(PromptAdminService)
     def events = Mock(EventLogService)
     def accessService = Mock(AccessService)
-    def admin = new AdminController(prompts, events)
-    def gpm = new GpmController(events, accessService)
+    def services = Mock(ServiceStatusService)
+    def admin = new AdminController(prompts, events, services)
+    def gpm = new GpmController(events, accessService, services)
 
     def "admin endpoints delegate to the services"() {
         given:
@@ -60,6 +64,21 @@ class AdminControllerSpec extends Specification {
         1 * events.details(7L)
     }
 
+    def "the admin panel and the GPM view read the same service status"() {
+        given:
+        def checked = LocalDateTime.of(2026, 12, 15, 10, 0)
+        def status = [new ServiceStatus("backend:kdb", "KDB service", "http://kdb/actuator/health", true, checked, checked, 12L, "HTTP 200")]
+
+        when:
+        def forAdministrators = admin.services()
+        def forProductionManagers = gpm.services()
+
+        then:
+        2 * services.current() >> status
+        forAdministrators == status
+        forProductionManagers == status
+    }
+
     @Unroll
     def "access rules - #path with admin=#isAdmin gpm=#isGpm is allowed=#allowed"() {
         given:
@@ -87,6 +106,10 @@ class AdminControllerSpec extends Specification {
         "/api/admin/domains"    | false   | true  || false
         "/api/admin/metrics"    | false   | false || false
         "/api/admin"            | false   | true  || false
+        "/api/admin/services"   | true    | false || true
+        "/api/admin/services"   | false   | true  || false
+        "/api/gpm/services"     | false   | true  || true
+        "/api/gpm/services"     | false   | false || false
         "/api/gpm/events"       | true    | true  || true
         "/api/gpm/events"       | false   | true  || true
         "/api/gpm/events/7"     | false   | false || false

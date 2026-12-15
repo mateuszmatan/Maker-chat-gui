@@ -45,4 +45,10 @@ describe('GpmApiService', () => {
 
         expect(http.expectOne('/api/gpm/events/71').request.method).toBe('GET');
     });
+
+    it('reads the status of the services', () => {
+        api.services().subscribe();
+
+        expect(http.expectOne('/api/gpm/services').request.method).toBe('GET');
+    });
 });

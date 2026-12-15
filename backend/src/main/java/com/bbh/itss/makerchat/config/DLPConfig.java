@@ -24,7 +24,7 @@ public class DLPConfig {
 
     @Bean
     public TokenizationDictionaryRegistry tokenizationDictionaryRegistry(DlpSpringService dlpSpringService) {
-        return new TokenizationDictionaryRegistry(dlpSpringService.runOnStartup());
+        return new TokenizationDictionaryRegistry(dlpSpringService.sensitiveDataKnownWithoutIdf());
     }
 
     @Bean

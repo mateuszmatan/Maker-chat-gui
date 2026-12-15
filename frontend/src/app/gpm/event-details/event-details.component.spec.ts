@@ -65,7 +65,7 @@ describe('EventDetailsComponent', () => {
     const details = (stages: Stage[], failed: boolean): EventDetails => ({
         event: {
             eventId: 72, lanId: 'A100001', requestTimestamp: '2026-12-11T14:49:50', promptStart: 'Volume by settlement desk',
-            domainId: 2, failed, durationMs: 46,
+            domainId: 2, failed, durationMs: 46, failure: failed ? 'Error occurred during execution in KDB' : null,
         },
         stages, participants, path,
     });

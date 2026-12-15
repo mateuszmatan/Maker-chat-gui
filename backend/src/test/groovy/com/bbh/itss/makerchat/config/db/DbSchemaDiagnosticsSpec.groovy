@@ -126,6 +126,25 @@ class DbSchemaDiagnosticsSpec extends Specification {
         !probes.any { it.contains("MONTHLY REPORT") }
     }
 
+    def "the Oracle session context is read from an external database and never from the embedded one"() {
+        given:
+        def diagnostics = new DbSchemaDiagnostics(dataSource, entityManagerFactory, new DbProperties(url: url, username: "audit"))
+        mapped(Event)
+        readable()
+
+        when:
+        diagnostics.runDiagnostics("application startup")
+
+        then:
+        probes.any { it.contains("SYS_CONTEXT") } == asked
+        probes.contains(EVENT_PROBE)
+
+        where:
+        url                                       | asked
+        "jdbc:oracle:thin:@//database:1521/AUDIT" | true
+        "jdbc:h2:mem:aiden"                       | false
+    }
+
     def "the start of the application is never stopped by the check"() {
         given:
         dataSource.getConnection() >> { throw new SQLException("connection pool is exhausted") }

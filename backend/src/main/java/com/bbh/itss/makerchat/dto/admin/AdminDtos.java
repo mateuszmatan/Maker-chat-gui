@@ -21,7 +21,7 @@ public final class AdminDtos {
     public record PromptRequest(@NotBlank String prompt, boolean activate) {}
 
     public record EventRow(Long eventId, String lanId, LocalDateTime requestTimestamp, String promptStart,
-                           Long domainId, boolean failed, Long durationMs) {}
+                           Long domainId, boolean failed, Long durationMs, String failure) {}
 
     public record PageResult<T>(List<T> content, long totalElements) {}
 
@@ -43,4 +43,7 @@ public final class AdminDtos {
 
     public record Metrics(Bucket total, List<Bucket> perDay, List<Bucket> perUser, List<Bucket> perDomain,
                           long p95AiMs, long p95BackendMs, List<EventRow> recentFailures) {}
+
+    public record ServiceStatus(String key, String name, String address, boolean up, LocalDateTime checkedAt,
+                                LocalDateTime lastResponse, Long responseMs, String detail) {}
 }

@@ -12,8 +12,8 @@ import {UserService} from './services/user-service';
 
 const USER_NOT_LOADED = '#BLANK';
 const CHAT_PAGE = {link: '/chat', title: 'Chat'};
-const GPM_PAGE = {link: '/gpm', title: 'GPM', tooltip: 'Global Production Management'};
-const ADMIN_PAGE = {link: '/admin', title: 'Admin', tooltip: 'Prompts and metrics'};
+const GPM_PAGE = {link: '/gpm', title: 'GPM'};
+const ADMIN_PAGE = {link: '/admin', title: 'Admin'};
 
 @Component({
     selector: 'app-root',

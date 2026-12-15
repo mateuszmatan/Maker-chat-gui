@@ -62,11 +62,10 @@ apigee:
 
 db:
   audit:
-    url: jdbc:oracle:thin:@//xdb40-scan.testbbh.com:2484/serv_df_t
-    driverClassName: oracle.jdbc.OracleDriver
-    username: MCHATAPPUSR
+    url: jdbc:h2:mem:aiden;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driverClassName: org.h2.Driver
+    username: sa
     timeZone: America/New_York
-    defaultSchema: MCHATAPP
     showSql: false
 
 ois:

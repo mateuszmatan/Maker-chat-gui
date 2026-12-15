@@ -59,20 +59,22 @@ class AIApiServiceSpec extends Specification {
         failure.reason == reason
         failure.httpStatus == status
         failure.userMessage.contains(userMessagePart)
+        failure.serviceNotResponding == notResponding
         failure.message == "AI service returned HTTP $status: upstream said no"
 
         where:
-        status | reason              | userMessagePart
-        401    | Reason.UNAUTHORIZED | "rejected our credentials (HTTP 401)"
-        403    | Reason.UNAUTHORIZED | "rejected our credentials (HTTP 403)"
-        408    | Reason.TIMEOUT      | "did not answer in time (HTTP 408)"
-        504    | Reason.TIMEOUT      | "did not answer in time (HTTP 504)"
-        429    | Reason.RATE_LIMITED | "too many requests (HTTP 429)"
-        503    | Reason.UNAVAILABLE  | "temporarily unavailable (HTTP 503)"
-        500    | Reason.SERVER_ERROR | "internal error (HTTP 500)"
-        502    | Reason.SERVER_ERROR | "internal error (HTTP 502)"
-        400    | Reason.CLIENT_ERROR | "rejected the request (HTTP 400)"
-        404    | Reason.CLIENT_ERROR | "rejected the request (HTTP 404)"
+        status | reason              | notResponding | userMessagePart
+        401    | Reason.UNAUTHORIZED | false         | "rejected our credentials (HTTP 401)"
+        403    | Reason.UNAUTHORIZED | false         | "rejected our credentials (HTTP 403)"
+        408    | Reason.TIMEOUT      | true          | "AI Lab is not responding (HTTP 408)."
+        504    | Reason.TIMEOUT      | true          | "AI Lab is not responding (HTTP 504)."
+        429    | Reason.RATE_LIMITED | false         | "too many requests (HTTP 429)"
+        502    | Reason.UNAVAILABLE  | true          | "AI Lab is not responding (HTTP 502)."
+        503    | Reason.UNAVAILABLE  | true          | "AI Lab is not responding (HTTP 503)."
+        500    | Reason.SERVER_ERROR | false         | "internal error (HTTP 500)"
+        501    | Reason.SERVER_ERROR | false         | "internal error (HTTP 501)"
+        400    | Reason.CLIENT_ERROR | false         | "rejected the request (HTTP 400)"
+        404    | Reason.CLIENT_ERROR | false         | "rejected the request (HTTP 404)"
     }
 
     def "an error answer without a body is reported with its status only"() {
@@ -120,7 +122,8 @@ class AIApiServiceSpec extends Specification {
         then:
         def failure = thrown(AiLabException)
         failure.reason == Reason.TIMEOUT
-        failure.userMessage == "The AI service did not answer in time. Please try again."
+        failure.serviceNotResponding
+        failure.userMessage == "AI Lab is not responding (no answer in time)."
     }
 
     def "an AI service that cannot be reached is reported with the network reason"() {
@@ -133,7 +136,8 @@ class AIApiServiceSpec extends Specification {
         then:
         def failure = thrown(AiLabException)
         failure.reason == Reason.CONNECTION
-        failure.userMessage == "The AI service could not be reached (Connection refused). Please try again later."
+        failure.serviceNotResponding
+        failure.userMessage == "AI Lab is not responding (Connection refused)."
         failure.message == "AI service connection failure: Connection refused"
     }
 

@@ -5,7 +5,7 @@
 | **Document** | API reference |
 | **Application** | `maker-chat-gui` (AIden) |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 12 December 2026 |
+| **Last updated** | 15 December 2026 |
 
 ## 1. Overview
 
@@ -18,7 +18,7 @@ The application server of AIden offers one REST API under `/api`. The Angular ap
 | Authentication | Session of the BBH single sign-on. Every request requires an authenticated session. |
 | Authorisation | By permission of the user, see section 2.2 |
 | Format | JSON (`application/json`), unless stated otherwise |
-| Machine-readable description | OpenAPI 3.1, see section 8 |
+| Machine-readable description | OpenAPI 3.1, see section 9 |
 
 ### 1.1 Operations
 
@@ -41,8 +41,10 @@ The application server of AIden offers one REST API under `/api`. The Angular ap
 | `PUT` | `/api/admin/prompts/{id}/active` | Make a version the active one | Administrator |
 | `DELETE` | `/api/admin/prompts/{id}` | Delete a version that is not active | Administrator |
 | `GET` | `/api/admin/metrics` | Usage metrics | Administrator |
+| `GET` | `/api/admin/services` | Status of the services | Administrator |
 | `GET` | `/api/gpm/events` | Event list | GPM |
 | `GET` | `/api/gpm/events/{eventId}` | Stages and communication path of an event | GPM |
+| `GET` | `/api/gpm/services` | Status of the services | GPM |
 
 Two further operations support the platform and are not used by the Angular application: `GET /api/apigee/user/permissions` and `GET /api/apigee/user/products` forward a query to the BBH entitlement API, and `GET /api/refreshSensitiveData` reads the dictionary of sensitive terms again.
 
@@ -194,15 +196,33 @@ Answer when the database rejected the statement:
 }
 ```
 
+Answer when the data service is not running:
+
+```json
+{
+  "dataTable": null,
+  "message": "KDB service is not responding (Connection refused).",
+  "groupId": 67,
+  "eventId": 69,
+  "sql": "SELECT currency_pair, SUM(notional_usd) AS volume_usd FROM fx_trades WHERE trade_date >= '2026-01-01' GROUP BY currency_pair",
+  "kdbSql": null
+}
+```
+
 | Outcome | `message` | `sql` |
 |---|---|---|
 | Result table | `null` | set |
 | The model rejects the question | `REJECT: ...` with the explanation of the rejection | `null` |
-| AI Lab fails | `Error occurred while generating the SQL query: <reason>` | `null` |
+| AI Lab is not responding | `AI Lab is not responding (<reason>).` | `null` |
+| AI Lab answers with an error | `Error occurred while generating the SQL query: <reason>` | `null` |
 | The SQL fails the check before execution | `The generated SQL was not sent to KDB. <reason>` | set |
-| The data service or the database fails | `Error occurred during execution in KDB: <reason>` | set |
+| The data service is not responding | `<name> service is not responding (<reason>).`, with the label of the data service as `<name>` | set |
+| The data service or the database reports an error | `Error occurred during execution in KDB: <reason>` | set |
+| IDF is not responding | `IDF service is not responding (<reason>).` | `null` |
 | No information for the domain or the question | `Sorry, I don’t have any information on that topic right now.` | `null` |
 | The request cannot be prepared | `Sorry, it looks like something went wrong during answer generation. (reference: Event ID <id>)` | `null` |
+
+A service is not responding when it cannot be reached, does not answer within its time limit or answers with HTTP 502, 503 or 504. The reason names the cause, for example `Connection refused`, `Unknown host`, `no answer within 120 seconds` or `HTTP 503`. The same message is stored with the event and returned by the event list of section 7.1 as `failure`.
 
 | Status | Meaning |
 |---|---|
@@ -294,7 +314,7 @@ A domain has any number of prompt versions and exactly one active version. Every
 | `id` | Identifier of the version, used in the paths below |
 | `domainId` | Domain of the version |
 | `version` | Version number within the domain, starting at 1 |
-| `prompt` | The system prompt |
+| `prompt` | The system prompt. `null` when no text is stored for the version; a request then carries the prompt built into the application. |
 | `active` | `true` for the active version of the domain |
 | `used` | `true` when at least one event refers to the version |
 | `createdBy`, `createdTimestamp` | Author and time of creation |
@@ -425,6 +445,7 @@ The response has the fields `content`, an array of `EventRow`, and `totalElement
 | `domainId` | Domain of the question |
 | `failed` | `true` when the request did not end with a result table |
 | `durationMs` | Total time of the request in milliseconds, `null` while no answer is recorded |
+| `failure` | The first 200 characters of the message with which a failed request ended. `null` for a request that ended with a result table and while no answer is recorded. |
 
 ```json
 {
@@ -436,7 +457,8 @@ The response has the fields `content`, an array of `EventRow`, and `totalElement
       "promptStart": "FX volume for EUR/USD in 2026 ",
       "domainId": 2,
       "failed": true,
-      "durationMs": 1227
+      "durationMs": 1227,
+      "failure": "KDB service is not responding (Connection refused)."
     }
   ],
   "totalElements": 3
@@ -540,11 +562,69 @@ Example of the step that reports a database error:
 
 An unknown event is answered with HTTP 404 and the detail `Event <id> not found`.
 
-## 8. OpenAPI
+## 8. Status of the services
+
+`GET /api/admin/services` and `GET /api/gpm/services`
+
+Both operations return the same list: one `ServiceStatus` for every data service that serves a domain, for IDF, for AI Lab, for the audit database and for the dictionary of sensitive terms, in this order. The first operation serves the section Services of the Admin panel, the second the notice of the GPM view; they differ only in the permission they require.
+
+The services are asked when the list is requested. A result is reused for five seconds, so frequent requests do not multiply the calls to the services. A service is up when it answers with an HTTP status below 500 within five seconds. Both values are configurable, see the [installation and deployment guide](SETUP.md), section 8.1.
+
+`ServiceStatus`
+
+| Field | Description |
+|---|---|
+| `key` | Stable identifier of the row: `backend:<name>` for a data service, `idf`, `ai-lab`, `database` or `dlp-dictionary` |
+| `name` | Display name, for example `KDB service`, `IDF service`, `AI Lab`, `Audit database`, `DLP dictionary` |
+| `address` | Address that was asked, `null` for the audit database and for the dictionary |
+| `up` | `true` when the service answered the check |
+| `checkedAt` | Time of the check |
+| `lastResponse` | Time of the last check the service answered since the application server started, `null` when it has not answered yet. For the dictionary: the time it was last loaded. |
+| `responseMs` | Time the answer took in milliseconds, `null` when the service did not answer and for the dictionary |
+| `detail` | For a service that answered: the HTTP status, the product and version of the database, or the number of entries of the dictionary. Otherwise the reason, for example `Connection refused`, `No answer within 5 seconds` or `HTTP 503`. |
+
+```json
+[
+  {
+    "key": "backend:kdb",
+    "name": "KDB service",
+    "address": "http://<host>/actuator/health",
+    "up": true,
+    "checkedAt": "2026-12-15T10:42:07.118204",
+    "lastResponse": "2026-12-15T10:42:07.118204",
+    "responseMs": 12,
+    "detail": "HTTP 200"
+  },
+  {
+    "key": "idf",
+    "name": "IDF service",
+    "address": "http://<host>/actuator/health",
+    "up": false,
+    "checkedAt": "2026-12-15T10:42:07.121530",
+    "lastResponse": "2026-12-15T09:15:41.002817",
+    "responseMs": null,
+    "detail": "Connection refused"
+  },
+  {
+    "key": "database",
+    "name": "Audit database",
+    "address": null,
+    "up": true,
+    "checkedAt": "2026-12-15T10:42:07.109915",
+    "lastResponse": "2026-12-15T10:42:07.109915",
+    "responseMs": 3,
+    "detail": "H2 2.4"
+  }
+]
+```
+
+The example shows three rows of a run with the profile `local` while IDF is not running. The operations answer with HTTP 200 also when a service is not responding: the failure is reported in the row of the service and not as an error of the operation.
+
+## 9. OpenAPI
 
 | Address | Content |
 |---|---|
 | `/v3/api-docs` | OpenAPI 3.1 document of all operations |
 | `/swagger-ui.html` | Swagger UI |
 
-The operations of sections 5 to 7 carry a summary and are grouped as "Admin panel" and "GPM view". Both addresses can be switched off, see the [installation and deployment guide](SETUP.md), section 4.2.
+The operations of sections 5 to 8 carry a summary and are grouped as "Admin panel" and "GPM view". Both addresses can be switched off, see the [installation and deployment guide](SETUP.md), section 4.2.

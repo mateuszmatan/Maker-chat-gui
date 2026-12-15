@@ -85,6 +85,12 @@ public class DbSchemaDiagnostics {
         } catch (Exception e) {
             log.warn("[DB-DIAG] connection.getSchema() failed: {}", e.toString());
         }
+        if (!props.isEmbedded()) {
+            logOracleSessionContext(con);
+        }
+    }
+
+    private void logOracleSessionContext(Connection con) {
         try (Statement st = con.createStatement();
              ResultSet rs = st.executeQuery(
                      "SELECT SYS_CONTEXT('USERENV','CURRENT_SCHEMA'), SYS_CONTEXT('USERENV','SESSION_USER'), "

@@ -56,10 +56,14 @@
                                     }
                                 </td>
                                 <td class="prompts__prompt-column">
-                                    <div class="prompts__prompt" [class.prompts__prompt--expanded]="expandedVersionId() === version.id">{{ version.prompt }}</div>
-                                    <button type="button" class="btn btn-link btn-sm prompts__expand" (click)="toggleExpanded(version)">
-                                        {{ expandedVersionId() === version.id ? 'Show less' : 'Show full prompt' }}
-                                    </button>
+                                    @if (version.prompt) {
+                                        <div class="prompts__prompt" [class.prompts__prompt--expanded]="expandedVersionId() === version.id">{{ version.prompt }}</div>
+                                        <button type="button" class="btn btn-link btn-sm prompts__expand" (click)="toggleExpanded(version)">
+                                            {{ expandedVersionId() === version.id ? 'Show less' : 'Show full prompt' }}
+                                        </button>
+                                    } @else {
+                                        <span class="app-hint prompts__built-in">No text is stored for this version. The prompt built into the application applies.</span>
+                                    }
                                 </td>
                                 <td class="app-table__nowrap">
                                     {{ version.createdTimestamp | bbhDate }}

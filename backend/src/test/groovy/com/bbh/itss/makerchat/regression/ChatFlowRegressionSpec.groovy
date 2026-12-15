@@ -60,8 +60,7 @@ class ChatFlowRegressionSpec extends ApplicationSpecification {
         'the data service reports an error' | 'FX volume for EUR/USD in 2026 by settlement desk' || 'SUCCESS'  | 'FAILED'     | [12]      | 'FAILED'   | NOTHING          | [10, 11] | 1
 
         message << [
-                'Error occurred while generating the SQL query: The AI service is temporarily unavailable (HTTP 503).' +
-                        ' Please try again in a few minutes.',
+                'AI Lab is not responding (HTTP 503).',
                 ChatResultCode.REJECT_AT_LLM_NO_DATA_MUTATION.result,
                 ChatResultCode.REJECT_AT_LLM_OUT_OF_SCOPE.result,
                 'The generated SQL was not sent to KDB. The generated SQL contains unresolved template placeholders.',

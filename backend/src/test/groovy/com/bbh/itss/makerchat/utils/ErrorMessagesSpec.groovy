@@ -24,6 +24,35 @@ class ErrorMessagesSpec extends Specification {
         ErrorMessages.rootMessage(null) == "unknown error"
     }
 
+    def "a connection failure is named plainly whatever the transport adds: #rootCause"() {
+        expect:
+        ErrorMessages.connectionFailure(new IllegalStateException("request failed", rootCause)) == reason
+
+        where:
+        rootCause                                                                               || reason
+        new ConnectException("Connection refused")                                              || "Connection refused"
+        new ConnectException("finishConnect(..) failed with error(-111): Connection refused")   || "Connection refused"
+        new ConnectException("Connection refused: getsockopt")                                  || "Connection refused"
+        new ConnectException("connection timed out after 30000 ms")                             || "Connection timed out"
+        new IOException("recvAddress(..) failed: Connection reset by peer")                     || "Connection reset"
+        new IOException("Connection prematurely closed BEFORE response")                        || "Connection prematurely closed"
+        new UnknownHostException("Failed to resolve 'kdb' after 2 queries")                     || "Unknown host"
+        new UnknownHostException("kdb").tap { initCause(new IOException("Query failed")) }    || "Unknown host"
+        new IllegalArgumentException("no healthy upstream")                                     || "no healthy upstream"
+        new InterruptedException()                                                              || "InterruptedException"
+    }
+
+    def "a service that is not responding is named with the reason when one is known"() {
+        expect:
+        ErrorMessages.notResponding("KDB service", reason) == message
+
+        where:
+        reason               || message
+        "Connection refused" || "KDB service is not responding (Connection refused)."
+        "  "                 || "KDB service is not responding."
+        null                 || "KDB service is not responding."
+    }
+
     def "text is flattened to one line and cut to the default length"() {
         given:
         def stackTraceLikeText = "line one\n\tline two   line three " + "x" * 400

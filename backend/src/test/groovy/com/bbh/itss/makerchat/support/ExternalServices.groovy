@@ -11,6 +11,7 @@ import org.springframework.context.event.ContextClosedEvent
 
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -20,6 +21,9 @@ class ExternalServices implements Closeable {
 
     static final String AI_LAB_PATH = '/ai-lab/workflows/run'
     static final String DATA_SERVICE_PATH = '/api/kdb/query'
+    static final String SPARQL_PATH = '/idf/sparql'
+    static final String SENSITIVE_DATA_PATH = '/idf/sensitive-data'
+    static final String HEALTH_PATH = '/actuator/health'
     static final String AI_LAB_TOKEN = 'issued-for-tests'
 
     static final String VOLUME_SQL = "SELECT currency_pair, SUM(notional_usd) AS volume_usd FROM fx_trades" +
@@ -35,6 +39,10 @@ class ExternalServices implements Closeable {
     static final String EVERY_TRADE_SQL = "SELECT trade_id, currency_pair, notional_usd FROM fx_trades WHERE trade_date >= '2026-01-01'"
     static final List<String> EVERY_TRADE_COLUMNS = ['trade_id', 'currency_pair', 'notional_usd']
     static final String AI_LAB_OUTAGE = 'The model deployment is switched off'
+    static final String GATEWAY_ANSWER = 'no healthy upstream'
+    static final String CLOSED_WITHOUT_ANSWER = 'Connection prematurely closed'
+    static final List<String> SENSITIVE_SOURCES = ['confidential source one', 'confidential source two']
+    static final List<Map<String, String>> FUND_PRICES = [[fund: 'Global Equity Fund', priceDate: '2026-12-10', price: '148.2201']]
 
     private static final ObjectMapper JSON = new ObjectMapper()
 
@@ -66,13 +74,30 @@ class ExternalServices implements Closeable {
                     "api.kdb-service.baseUrl=${services.baseUrl}",
                     "api.kdb-service.endpoint.querySql=${DATA_SERVICE_PATH}",
                     "api.idf-service.baseUrl=${services.baseUrl}",
-                    'api.idf-service.endpoint.querySparql=/idf/sparql',
+                    "api.idf-service.endpoint.querySparql=${SPARQL_PATH}",
+                    "api.idf-service.endpoint.querySensitiveData=${SENSITIVE_DATA_PATH}",
+                    'api.status-check-reuse=0s',
+                    'api.status-check-timeout=2s',
                     'api.fund-accounting.domainId=3').applyTo(context)
+        }
+    }
+
+    static class SilentStarter extends Starter {
+        @Override
+        void initialize(ConfigurableApplicationContext context) {
+            super.initialize(context)
+            (context.beanFactory.getSingleton('externalServices') as ExternalServices).stopAnswering()
         }
     }
 
     final List<Call> aiLabCalls = new CopyOnWriteArrayList<>()
     final List<Call> dataServiceCalls = new CopyOnWriteArrayList<>()
+    final List<Call> sparqlCalls = new CopyOnWriteArrayList<>()
+    final List<Call> sensitiveDataCalls = new CopyOnWriteArrayList<>()
+    final List<Call> healthCalls = new CopyOnWriteArrayList<>()
+    final Set<String> silentPaths = new CopyOnWriteArraySet<>()
+    volatile int healthStatus = 200
+    volatile Integer gatewayStatusOfTheDataService
     volatile long aiLabDelayMillis
     volatile long dataServiceDelayMillis
     volatile int everyTradeRows = 5_000
@@ -86,8 +111,11 @@ class ExternalServices implements Closeable {
             thread.daemon = true
             thread
         }
-        server.createContext(AI_LAB_PATH) { HttpExchange exchange -> answer(exchange, aiLabCalls, this.&aiLabAnswer) }
-        server.createContext(DATA_SERVICE_PATH) { HttpExchange exchange -> answer(exchange, dataServiceCalls, this.&dataServiceAnswer) }
+        serve(AI_LAB_PATH, 'POST', aiLabCalls, this.&aiLabAnswer)
+        serve(DATA_SERVICE_PATH, 'POST', dataServiceCalls, this.&dataServiceAnswer)
+        serve(SPARQL_PATH, 'POST', sparqlCalls) { [200, JSON.writeValueAsString(FUND_PRICES)] }
+        serve(SENSITIVE_DATA_PATH, 'GET', sensitiveDataCalls) { [200, JSON.writeValueAsString(SENSITIVE_SOURCES)] }
+        serve(HEALTH_PATH, 'GET', healthCalls) { [healthStatus, JSON.writeValueAsString([status: healthStatus == 200 ? 'UP' : 'DOWN'])] }
         server.start()
     }
 
@@ -96,13 +124,19 @@ class ExternalServices implements Closeable {
     }
 
     void reset() {
-        aiLabCalls.clear()
-        dataServiceCalls.clear()
+        [aiLabCalls, dataServiceCalls, sparqlCalls, sensitiveDataCalls, healthCalls]*.clear()
+        silentPaths.clear()
+        healthStatus = 200
+        gatewayStatusOfTheDataService = null
         aiLabDelayMillis = 0
         dataServiceDelayMillis = 0
         everyTradeRows = 5_000
         aiLabAnswerReleased?.countDown()
         aiLabAnswerReleased = null
+    }
+
+    void stopAnswering(String... paths) {
+        silentPaths.addAll(paths ?: [AI_LAB_PATH, DATA_SERVICE_PATH, SPARQL_PATH, SENSITIVE_DATA_PATH, HEALTH_PATH])
     }
 
     CountDownLatch holdAiLabAnswer() {
@@ -134,6 +168,9 @@ class ExternalServices implements Closeable {
     private List dataServiceAnswer(Call call) {
         long started = System.nanoTime()
         sleep(dataServiceDelayMillis)
+        if (gatewayStatusOfTheDataService) {
+            return [gatewayStatusOfTheDataService, GATEWAY_ANSWER]
+        }
         def sql = call.body
         def answer = [executedSql: sql, traceId: call.requestId ?: UUID.randomUUID().toString()]
         if (sql.contains('settlement_desks')) {
@@ -150,20 +187,29 @@ class ExternalServices implements Closeable {
         [answer.error ? 500 : 200, JSON.writeValueAsString(answer)]
     }
 
-    private static void answer(HttpExchange exchange, List<Call> calls, Closure<List> answering) {
-        try {
-            def call = new Call(authorization: exchange.requestHeaders.getFirst('Authorization'),
-                    contentType: exchange.requestHeaders.getFirst('Content-Type'),
-                    requestId: exchange.requestHeaders.getFirst('X-Request-Id'),
-                    body: exchange.requestBody.getText(StandardCharsets.UTF_8.name()))
-            calls << call
-            def (int status, String body) = answering(call)
-            byte[] bytes = body.getBytes(StandardCharsets.UTF_8)
-            exchange.responseHeaders.add('Content-Type', status == 503 ? 'text/plain' : 'application/json')
-            exchange.sendResponseHeaders(status, bytes.length)
-            exchange.responseBody.write(bytes)
-        } finally {
-            exchange.close()
+    private void serve(String path, String method, List<Call> calls, Closure<List> answering) {
+        server.createContext(path) { HttpExchange exchange ->
+            try {
+                if (path in silentPaths) {
+                    return
+                }
+                if (exchange.requestMethod != method) {
+                    exchange.sendResponseHeaders(405, -1)
+                    return
+                }
+                def call = new Call(authorization: exchange.requestHeaders.getFirst('Authorization'),
+                        contentType: exchange.requestHeaders.getFirst('Content-Type'),
+                        requestId: exchange.requestHeaders.getFirst('X-Request-Id'),
+                        body: exchange.requestBody.getText(StandardCharsets.UTF_8.name()))
+                calls << call
+                def (int status, String body) = answering(call)
+                byte[] bytes = body.getBytes(StandardCharsets.UTF_8)
+                exchange.responseHeaders.add('Content-Type', body.startsWith('{') || body.startsWith('[') ? 'application/json' : 'text/plain')
+                exchange.sendResponseHeaders(status, bytes.length)
+                exchange.responseBody.write(bytes)
+            } finally {
+                exchange.close()
+            }
         }
     }
 }

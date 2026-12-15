@@ -15,7 +15,7 @@ export interface PromptVersion {
     id: number;
     domainId: number;
     version: number;
-    prompt: string;
+    prompt: string | null;
     active: boolean;
     used: boolean;
     createdBy: string | null;
@@ -37,6 +37,7 @@ export interface EventRow {
     domainId: number | null;
     failed: boolean;
     durationMs: number | null;
+    failure: string | null;
 }
 
 export interface EventPage {
@@ -118,6 +119,17 @@ export interface Metrics {
     p95AiMs: number;
     p95BackendMs: number;
     recentFailures: EventRow[];
+}
+
+export interface ServiceStatus {
+    key: string;
+    name: string;
+    address: string | null;
+    up: boolean;
+    checkedAt: string;
+    lastResponse: string | null;
+    responseMs: number | null;
+    detail: string | null;
 }
 
 export interface EventQuery {

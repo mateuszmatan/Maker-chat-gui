@@ -1,3 +1,27 @@
+.gpm__services {
+    margin-bottom: 20px;
+    border-radius: 2px;
+}
+
+.gpm__services-title {
+    display: block;
+    margin-bottom: 4px;
+}
+
+.gpm__services-list {
+    margin: 0;
+    padding-left: 20px;
+    overflow-wrap: anywhere;
+}
+
+.gpm__failure {
+    max-width: 44ch;
+    margin-top: 4px;
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+    color: var(--app-red);
+}
+
 .gpm__table {
     position: relative;
     min-height: 120px;

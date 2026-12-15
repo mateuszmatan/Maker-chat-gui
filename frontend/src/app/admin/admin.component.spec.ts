@@ -19,10 +19,25 @@ describe('AdminComponent', () => {
         fixture.detectChanges();
     };
 
-    it('starts on the prompts section with two tabs', () => {
-        expect(fixture.componentInstance.tabs.map(tab => tab.label)).toEqual(['Prompts', 'Metrics']);
+    it('starts on the prompts section with three tabs', () => {
+        expect(fixture.componentInstance.tabs.map(tab => tab.label)).toEqual(['Prompts', 'Metrics', 'Services']);
         expect(page.querySelector('app-prompts')).not.toBeNull();
         expect(page.querySelector('app-metrics')).toBeNull();
+        expect(page.querySelector('app-services')).toBeNull();
+    });
+
+    it('shows the status of the services when the third tab is selected', () => {
+        selectTab(2);
+
+        expect(page.querySelector('app-services')).not.toBeNull();
+        expect(page.querySelector('app-prompts')).toBeNull();
+        expect(page.querySelector('app-metrics')).toBeNull();
+    });
+
+    it('shows the services when the tab component reports the selection by its label', () => {
+        selectTab({label: 'Services'});
+
+        expect(page.querySelector('app-services')).not.toBeNull();
     });
 
     it('shows metrics when the second tab is selected', () => {

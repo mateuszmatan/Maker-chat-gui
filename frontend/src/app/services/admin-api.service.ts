@@ -1,7 +1,7 @@
 import {HttpClient} from '@angular/common/http';
 import {inject, Injectable} from '@angular/core';
 import {Observable} from 'rxjs';
-import {DomainInfo, Metrics, PromptRequest, PromptVersion} from '../model/admin-model';
+import {DomainInfo, Metrics, PromptRequest, PromptVersion, ServiceStatus} from '../model/admin-model';
 import {isoDate} from '../shared/format';
 
 const API = '/api/admin';
@@ -36,5 +36,9 @@ export class AdminApiService {
 
     metrics(from: Date, to: Date): Observable<Metrics> {
         return this.http.get<Metrics>(`${API}/metrics`, {params: {from: isoDate(from), to: isoDate(to)}});
+    }
+
+    services(): Observable<ServiceStatus[]> {
+        return this.http.get<ServiceStatus[]>(`${API}/services`);
     }
 }

@@ -7,6 +7,8 @@ import static com.bbh.itss.makerchat.dto.results.ChatResultCode.REJECT_AT_LLM_NO
 import static com.bbh.itss.makerchat.dto.results.ChatResultCode.REJECT_AT_LLM_OUT_OF_SCOPE;
 import static com.bbh.itss.makerchat.dto.results.ChatResultCode.UNKNOWN;
 import static com.bbh.itss.makerchat.utils.ErrorMessages.abbreviate;
+import static com.bbh.itss.makerchat.utils.ErrorMessages.connectionFailure;
+import static com.bbh.itss.makerchat.utils.ErrorMessages.notResponding;
 import static com.bbh.itss.makerchat.utils.ErrorMessages.rootMessage;
 import static java.time.LocalDateTime.now;
 
@@ -148,7 +150,8 @@ public class ChatRequestService {
             log.error("SQL generation failed for Event ID: {} [{}]: {}", eventId, e.getReason(), e.getMessage());
             splunkLogger.it(SplunkEntry.take(new LogData().setMessage(
                     String.format("SQL generation failed for Event ID: %s [%s]: %s", eventId, e.getReason(), e.getMessage()))));
-            String userMessage = ChatResultCode.ERROR_FROM_AI.getResult() + ": " + e.getUserMessage();
+            String userMessage = e.isServiceNotResponding() ? e.getUserMessage()
+                    : ChatResultCode.ERROR_FROM_AI.getResult() + ": " + e.getUserMessage();
             auditResult(eventId, userMessage);
             return new ChatResponse(null, userMessage, groupId, eventId, null, null);
         }
@@ -197,18 +200,21 @@ public class ChatRequestService {
         } catch (KdbQueryException e) {
             log.error("kdb error for Event ID: {}, HTTP {}, generated SQL: {}, kdb error: {}",
                     eventId, e.getHttpStatus(), response, e.getKdbError(), e);
-            return kdbFailure(eventId, groupId, response, e.getKdbSql(), e.getKdbError());
+            return kdbFailure(eventId, groupId, response, e.getKdbSql(), executionError(e.getKdbError()));
         } catch (ServiceUnavailableException e) {
-            log.error("KDB service unavailable for Event ID: {}, generated SQL: {}", eventId, response, e);
-            return kdbFailure(eventId, groupId, response, null, e.getMessage());
+            log.error("{} unavailable for Event ID: {}, generated SQL: {}", backend.serviceName(), eventId, response, e);
+            return kdbFailure(eventId, groupId, response, null, notResponding(backend.serviceName(), e.getMessage()));
+        } catch (WebClientRequestException e) {
+            log.error("{} not reached for Event ID: {}, generated SQL: {}", backend.serviceName(), eventId, response, e);
+            return kdbFailure(eventId, groupId, response, null, notResponding(backend.serviceName(), connectionFailure(e)));
         } catch (Exception e) {
             log.error("kdb error for Event ID: {}, generated SQL: {}", eventId, response, e);
-            return kdbFailure(eventId, groupId, response, null, describeUnexpectedKdbFailure(e));
+            return kdbFailure(eventId, groupId, response, null, executionError(rootMessage(e)));
         }
 
         if (kdbResponse == null) {
             log.error("KDB service returned an empty response for Event ID: {}, generated SQL: {}", eventId, response);
-            return kdbFailure(eventId, groupId, response, null, "KDB service returned an empty response");
+            return kdbFailure(eventId, groupId, response, null, executionError("KDB service returned an empty response"));
         }
 
         auditResult(eventId, kdbResponse);
@@ -224,20 +230,15 @@ public class ChatRequestService {
                 kdbResponse.getExecutedKdbSql());
     }
 
-    private ChatResponse kdbFailure(Long eventId, Long groupId, String sql, String kdbSql, String detail) {
+    private ChatResponse kdbFailure(Long eventId, Long groupId, String sql, String kdbSql, String userMessage) {
         splunkLogger.it(SplunkEntry.take(new LogData().setMessage(
-                String.format("kdb error for Event ID: %s - %s, generated SQL: %s", eventId, detail, sql))));
-        String userMessage = ChatResultCode.ERROR_FROM_KDB.getResult()
-                + (detail != null && !detail.isBlank() ? ": " + detail : "");
+                String.format("kdb error for Event ID: %s - %s, generated SQL: %s", eventId, userMessage, sql))));
         auditResult(eventId, userMessage);
         return new ChatResponse(null, userMessage, groupId, eventId, sql, kdbSql);
     }
 
-    private static String describeUnexpectedKdbFailure(Exception e) {
-        if (e instanceof WebClientRequestException) {
-            return "KDB service could not be reached (" + rootMessage(e) + ")";
-        }
-        return rootMessage(e);
+    private static String executionError(String detail) {
+        return ChatResultCode.ERROR_FROM_KDB.getResult() + (detail != null && !detail.isBlank() ? ": " + detail : "");
     }
 
     private void auditResult(Long eventId, Object result) {

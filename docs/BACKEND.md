@@ -5,7 +5,7 @@
 | **Document** | Backend guide |
 | **Application** | `maker-chat-gui` (AIden), module `backend` |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 12 December 2026 |
+| **Last updated** | 15 December 2026 |
 
 ## 1. Scope
 
@@ -18,9 +18,12 @@ The application server is a Spring Boot application packaged as an executable WA
 - serves the Angular application and the REST API under `/api`,
 - runs the chat flow: it registers every question, obtains SQL from AI Lab, checks the SQL, has the data service of the domain execute it and returns the result,
 - owns the audit database with the event log and the prompt versions,
-- provides the Admin panel and the GPM view with their data: prompt administration, metrics, event list and event details.
+- provides the Admin panel and the GPM view with their data: prompt administration, metrics, event list and event details,
+- reports the status of the services it calls and of the audit database.
 
 The data services stay thin. They execute SQL and report their own duration; they hold no prompts, no users and no audit data.
+
+The application server starts and stays in operation when a data service, IDF or AI Lab is not running, see section 14.
 
 Users, their permissions and their roles are administered in AdminLite. The application server has no user administration; it reads the permissions of a user from the session of the BBH single sign-on, see section 6.
 
@@ -31,7 +34,7 @@ All production code is in the package `com.bbh.itss.makerchat` under `backend/sr
 | Package | Content |
 |---|---|
 | `config` | Web configuration, security filter chain, access rules by path (`AccessConfig`), registry of data services (`BackendProperties`), HTTP clients |
-| `config.db` | Data source, JPA configuration and the start-up check of the audit tables (`DbSchemaDiagnostics`) |
+| `config.db` | Data source, JPA configuration, the start-up check of the audit tables (`DbSchemaDiagnostics`) and the embedded database of the profile `local` (`EmbeddedAuditDatabaseConfig`) |
 | `controller` | REST controllers of the chat functions: chat, chat history, export, feedback, user information |
 | `controller.admin` | REST controllers of the Admin panel (`AdminController`) and of the GPM view (`GpmController`) |
 | `controller.advice` | Error responses of the admin, GPM and feedback operations |
@@ -39,16 +42,16 @@ All production code is in the package `com.bbh.itss.makerchat` under `backend/sr
 | `entity` | JPA entities of the audit database |
 | `repository` | Spring Data repositories |
 | `service` | Chat flow (`ChatRequestService`), audit (`ChatAuditService`), history, export, feedback, users and domains |
-| `service.admin` | Permissions (`AccessService`), prompt versions (`PromptAdminService`), event list, metrics and event details (`EventLogService`, `EventPath`) |
+| `service.admin` | Permissions (`AccessService`), prompt versions (`PromptAdminService`), event list, metrics and event details (`EventLogService`, `EventPath`), status of the services (`ServiceStatusService`) |
 | `service.api` | Clients of AI Lab (`ai_lab`), of the data services (`kdb`) and of IDF (`idf`) |
-| `service.cron` | Scheduled refresh of the dictionary of sensitive terms |
+| `service.cron` | Loading and scheduled refresh of the dictionary of sensitive terms (`RefreshDLPSecureDataJob`) |
 | `service.exception` | Exceptions of the chat flow |
 | `validator` | Checks of generated SQL (`KdbSqlValidator`) and of SPARQL (`QueryValidator`) |
 | `mapper`, `utils`, `monitoring` | Mapping of chat history, message helpers, log entry type |
 
 | Source set | Content |
 |---|---|
-| `backend/src/main/resources` | `application.yaml` and the profile files |
+| `backend/src/main/resources` | `application.yaml`, the profile files and `db/sample-data.sql`, the sample data of the embedded database |
 | `backend/src/test/groovy` | Spock specifications, see the [testing guide](TESTING.md) |
 
 ## 4. Chat flow
@@ -76,11 +79,16 @@ A request that reaches the chat flow is answered with HTTP 200. The field `messa
 | The model rejects the question as a data modification | `REJECT: I cannot modify data. Only query data is allowed.` |
 | The model rejects the question as out of scope | `REJECT: I don't have enough information to answer that request under the supported domain.` |
 | The model rejects the question for its date range | `REJECT: A valid date range is required for your FX queries. ...` |
-| AI Lab fails | `Error occurred while generating the SQL query: <reason>` |
+| AI Lab is not responding | `AI Lab is not responding (<reason>).` |
+| AI Lab answers with an error | `Error occurred while generating the SQL query: <reason>` |
 | The SQL fails the check | `The generated SQL was not sent to KDB. <reason>`, together with the SQL |
-| The data service or the database fails | `Error occurred during execution in KDB: <reason>`, together with the SQL |
+| The data service is not responding | `<name> service is not responding (<reason>).`, together with the SQL. `<name>` is the label of the data service, for example `KDB service is not responding (Connection refused).` |
+| The data service or the database reports an error | `Error occurred during execution in KDB: <reason>`, together with the SQL |
+| IDF is not responding | `IDF service is not responding (<reason>).` |
 | No information for the domain or the question | `Sorry, I don’t have any information on that topic right now.` |
 | The request cannot be prepared | `Sorry, it looks like something went wrong during answer generation. (reference: Event ID <id>)` |
+
+A service is not responding when it cannot be reached, when it does not answer within its time limit, or when it answers with HTTP 502, 503 or 504; for AI Lab also with HTTP 408. The reason names the cause in a few words, for example `Connection refused`, `Unknown host`, `no answer within 120 seconds` or `HTTP 503`. `ErrorMessages.notResponding` builds the message and `ErrorMessages.connectionFailure` the reason of a failed connection, so the wording is the same for every service.
 
 ### 4.2 Failures of AI Lab
 
@@ -90,7 +98,7 @@ A request that reaches the chat flow is answered with HTTP 200. The field `messa
 |---|---|
 | `UNAUTHORIZED` | HTTP 401 or 403: AI Lab rejected the access token |
 | `RATE_LIMITED` | HTTP 429 |
-| `UNAVAILABLE` | HTTP 503 |
+| `UNAVAILABLE` | HTTP 502 or 503 |
 | `TIMEOUT` | No answer within `api.ai-lab.timeoutSeconds`, or HTTP 408 or 504 |
 | `SERVER_ERROR` | Another status of the 5xx range |
 | `CLIENT_ERROR` | Another status of the 4xx range |
@@ -98,6 +106,8 @@ A request that reaches the chat flow is answered with HTTP 200. The field `messa
 | `INVALID_RESPONSE` | The answer could not be read |
 | `EMPTY_SQL` | The answer contains no SQL |
 | `UNEXPECTED` | Any other failure |
+
+The categories `CONNECTION`, `TIMEOUT` and `UNAVAILABLE` mean that AI Lab is not responding. The user then receives the message `AI Lab is not responding (<reason>).` of section 4.1. For every other category the message starts with `Error occurred while generating the SQL query:`.
 
 ## 5. Data services
 
@@ -140,7 +150,7 @@ The recommended address of the operation is `/api/<database>/query`, as in Maker
 
 ### 5.2 Behaviour of the client
 
-- The application server waits at most `api.data-service-timeout` for an answer. A time-out, HTTP 503 and every other error status end the request with the error message of section 4.1; the generated SQL is still returned to the user.
+- The application server waits at most `api.data-service-timeout` for an answer. A time-out, a failed connection and HTTP 502, 503 or 504 end the request with the message that the service is not responding. Every other error status ends it with the error message of the data service. The messages are listed in section 4.1; the generated SQL is still returned to the user.
 - An answer larger than 16 MB is refused.
 - The time reported in `durationMs` and the round trip measured by the application server are both recorded. Their difference is shown in the GPM view as the time on the connection.
 
@@ -213,7 +223,7 @@ An event refers to a prompt version by the domain of its chat group and the vers
 `EventLogService` reads the event log for the GPM view and for the metrics of the Admin panel.
 
 - **Event list.** One native query with the filters LAN ID, text of the prompt, period and "failed only", with sorting and paging in the database. Without a period it covers the last 30 days.
-- **Failed.** An event counts as failed when its final answer is not a data table, that is when the stored answer is missing or is a message.
+- **Failed.** An event counts as failed when its final answer is not a data table, that is when the stored answer is missing or is a message. The event list returns the first 200 characters of that message as `failure`, so the GPM view shows the reason without opening the event.
 - **Event details.** `EventPath` derives the communication path of one event from its row: every message between the business user, the browser, the application server, AI Lab, the data service and the database, with its result, its time where one was measured and the details that explain a failure. The stages of the pipeline are sums over the steps of the path. A result table is cut to its first 50 rows.
 - **Metrics.** Prompts, failures, failure percentage and the 95th percentile of the total time, in total, per day, per user and per domain, and the 95th percentile of the AI Lab round trip and of the data service round trip. The 95th percentile is the value at the position `ceil(0.95 × n)` of the sorted times. One request evaluates at most the 100,000 most recent events of the period.
 
@@ -226,7 +236,7 @@ An event refers to a prompt version by the domain of its chat group and the vers
 | Chat history | `ChatHistoryService` returns the conversations of the signed-in user and the events of one conversation. |
 | Export | `ExportService` writes all rows of a stored result as CSV or as an Excel workbook. Text that represents a number or a date becomes a numeric or date cell in Excel. |
 | Feedback | `ResponseFeedbackService` stores one rating per event. A second rating is answered with HTTP 409. |
-| Sensitive terms | `DlpSpringService` reads a dictionary of sensitive terms from IDF at start-up and every hour. The dictionary feeds the BBH data loss prevention library. The chat flow does not call the library at present. |
+| Sensitive terms | `RefreshDLPSecureDataJob` loads a dictionary of sensitive terms from IDF through `DlpSpringService`: in the background once the application server has started, and by a job scheduled for every full hour. The start-up does not wait for IDF. Until IDF has answered, the dictionary holds only the term built into the application, and the request is repeated every 60 seconds. The dictionary feeds the BBH data loss prevention library. The chat flow does not call the library at present. |
 
 ## 11. Error responses
 
@@ -251,3 +261,47 @@ The REST API is described with springdoc-openapi. The operations of the Admin pa
 - An error that a caller can act on is raised as `ResponseStatusException` with a message for the user.
 - Every change is accompanied by Spock specifications, see the [testing guide](TESTING.md).
 - Dependencies are kept to what the code uses. Versions are declared once in `backend/build.gradle`.
+
+## 14. Start-up and availability of the called services
+
+### 14.1 Start-up
+
+The application server needs its own configuration and the audit database to start. It does not wait for any other service.
+
+| Dependency | At start-up | While running |
+|---|---|---|
+| Audit database | Required. With Oracle, the password is read from the BBH password store and the tables must exist. With the embedded database, the tables and the sample data are created in the memory of the process, see section 14.3. | Every request reads and writes audit data |
+| Data services | Not called | Called for every question of their domains |
+| AI Lab | Not called | Called for every question of a domain with a data service |
+| IDF | Not called by the start-up. The dictionary of sensitive terms is requested in the background once the application server is ready, see section 10. | Called for the prepared queries of the Fund Accounting domain |
+
+A service that is not responding affects only the questions that need it. Such a question ends with the message of section 4.1, and the event is recorded as failed with that message. No replacement service and no separate configuration takes the place of a service that is not running.
+
+### 14.2 Status of the services
+
+`ServiceStatusService.current()` returns one row for every data service that serves a domain, for IDF, for AI Lab, for the audit database and for the dictionary of sensitive terms. `AdminController` serves the rows at `/api/admin/services` and `GpmController` at `/api/gpm/services`.
+
+| Row | Key | Check |
+|---|---|---|
+| Data service | `backend:<name>` | `GET` on the path `/actuator/health` of the host of the configured address |
+| IDF service | `idf` | `GET` on the path `/actuator/health` of the host of `api.idf-service.baseUrl` |
+| AI Lab | `ai-lab` | `GET` on `api.ai-lab.url` with the HTTP client of the AI Lab calls |
+| Audit database | `database` | A connection is opened and validated; the detail names the database product and its version |
+| DLP dictionary | `dlp-dictionary` | Up once `RefreshDLPSecureDataJob` has loaded the dictionary; the detail gives the number of entries, or the reason of the last failed request |
+
+- A service is up when it answers with an HTTP status below 500 within `api.status-check-timeout`. The check establishes that the service is reached and answers; it sends no question and no SQL.
+- The services are asked at the same time, so one check takes at most the time limit of a single service.
+- A check is made when the status is requested. Its result is reused for `api.status-check-reuse`, so several users who watch the status cause one check.
+- The time of the last response of every row is kept in memory since the start. A change between up and not responding is written to the log with the prefix `[SERVICE-STATUS]`.
+
+### 14.3 Embedded audit database
+
+The audit database is embedded when `db.audit.url` starts with `jdbc:h2:mem:` (`DbProperties.isEmbedded()`), which is the case in the profile `local`.
+
+| Class | Behaviour for the embedded database |
+|---|---|
+| `EmbeddedAuditDatabaseConfig` | Provides the data source in place of `DataSourceConfig`, which is then not created, so the BBH password store is not read. After the tables exist it runs `db/sample-data.sql` and assigns the conversations of the sample user `LOCAL01` to the user of `auth2.properties.userProfile.webId`. |
+| `JpaConfig` | Has Hibernate create the tables from the entities |
+| `DbSchemaDiagnostics` | Checks the tables as for Oracle and leaves out the query of the Oracle session context |
+
+Both the creation of tables and the script are bound to the URL prefix of the embedded database. With any other URL the application server behaves as described in section 7 and changes no database object. H2 is a development dependency of the build (`developmentOnly`) and is not part of the WAR; see the [installation and deployment guide](SETUP.md), section 5.

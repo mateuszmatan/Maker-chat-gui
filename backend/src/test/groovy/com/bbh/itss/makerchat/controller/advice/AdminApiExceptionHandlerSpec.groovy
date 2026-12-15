@@ -5,6 +5,7 @@ import com.bbh.itss.makerchat.controller.admin.GpmController
 import com.bbh.itss.makerchat.service.admin.AccessService
 import com.bbh.itss.makerchat.service.admin.EventLogService
 import com.bbh.itss.makerchat.service.admin.PromptAdminService
+import com.bbh.itss.makerchat.service.admin.ServiceStatusService
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
@@ -24,8 +25,9 @@ class AdminApiExceptionHandlerSpec extends Specification {
 
     def prompts = Mock(PromptAdminService)
     def events = Mock(EventLogService)
+    def services = Mock(ServiceStatusService)
     MockMvc mvc = MockMvcBuilders
-            .standaloneSetup(new AdminController(prompts, events), new GpmController(events, Mock(AccessService)))
+            .standaloneSetup(new AdminController(prompts, events, services), new GpmController(events, Mock(AccessService), services))
             .setControllerAdvice(new AdminApiExceptionHandler())
             .build()
 

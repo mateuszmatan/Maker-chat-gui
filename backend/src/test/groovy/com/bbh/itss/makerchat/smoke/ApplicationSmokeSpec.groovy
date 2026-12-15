@@ -3,6 +3,7 @@ package com.bbh.itss.makerchat.smoke
 import com.bbh.itss.makerchat.entity.feedback.FeedbackIssueReason
 import com.bbh.itss.makerchat.support.ApplicationSpecification
 import com.bbh.itss.makerchat.support.ExternalServices
+import org.slf4j.LoggerFactory
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import org.springframework.transaction.annotation.Transactional
 import spock.lang.Unroll
@@ -181,9 +182,28 @@ class ApplicationSmokeSpec extends ApplicationSpecification {
         json(refused).detail == "User ${BUSINESS_USER} has no access to ${path}"
 
         where:
-        path                 | permission
-        '/api/admin/domains' | 'admin'
-        '/api/gpm/events'    | 'gpm'
+        path                  | permission
+        '/api/admin/domains'  | 'admin'
+        '/api/admin/services' | 'admin'
+        '/api/gpm/events'     | 'gpm'
+        '/api/gpm/services'   | 'gpm'
+    }
+
+    def "an administrator reads the status of every service, of the audit database and of the DLP dictionary"() {
+        given:
+        signInAsAdministrator()
+
+        expect:
+        getJson('/api/admin/services')*.name == ['KDB service', 'IDF service', 'AI Lab', 'Audit database', 'DLP dictionary']
+    }
+
+    def "the session validation of the single sign-on library writes warnings and errors only"() {
+        given:
+        def sessionValidation = LoggerFactory.getLogger('com.bbh.securityrequest.validatesession.SessionValidator')
+
+        expect:
+        !sessionValidation.infoEnabled
+        sessionValidation.warnEnabled
     }
 
     def "the API description lists the chat, the admin and the GPM operations"() {
@@ -191,10 +211,11 @@ class ApplicationSmokeSpec extends ApplicationSpecification {
         def description = getJson('/v3/api-docs')
 
         then:
-        description.paths.keySet().containsAll(['/api/chat', '/api/access', '/api/gpm/events', '/api/gpm/events/{eventId}'])
+        description.paths.keySet().containsAll(['/api/chat', '/api/access', '/api/gpm/events', '/api/gpm/events/{eventId}',
+                                                '/api/gpm/services'])
         description.paths.keySet().findAll { it.startsWith('/api/admin') } ==
                 ['/api/admin/domains', '/api/admin/domains/{domainId}/prompts', '/api/admin/prompts/{id}',
-                 '/api/admin/prompts/{id}/active', '/api/admin/metrics'] as Set
+                 '/api/admin/prompts/{id}/active', '/api/admin/metrics', '/api/admin/services'] as Set
         description.tags*.name.containsAll(['Admin panel', 'GPM view'])
     }
 

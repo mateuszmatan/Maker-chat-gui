@@ -127,7 +127,7 @@ class AdministrationRegressionSpec extends ApplicationSpecification {
         def edit = send(MockMvcRequestBuilders.put("/api/admin/prompts/${first.id}"), [prompt: SECOND_PROMPT, activate: false])
 
         then:
-        answer.message.startsWith('Error occurred while generating the SQL query: The AI service is temporarily unavailable')
+        answer.message == 'AI Lab is not responding (HTTP 503).'
         first.used
         edit.status == 409
     }

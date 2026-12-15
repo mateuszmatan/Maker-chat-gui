@@ -1,9 +1,13 @@
 package com.bbh.itss.makerchat.service.exception;
 
 import static com.bbh.itss.makerchat.utils.ErrorMessages.abbreviate;
+import static com.bbh.itss.makerchat.utils.ErrorMessages.connectionFailure;
+import static com.bbh.itss.makerchat.utils.ErrorMessages.notResponding;
 import static com.bbh.itss.makerchat.utils.ErrorMessages.rootMessage;
 
 public class AiLabException extends RuntimeException {
+
+    public static final String SERVICE = "AI Lab";
 
     public enum Reason {
         UNAUTHORIZED,
@@ -38,6 +42,10 @@ public class AiLabException extends RuntimeException {
         return httpStatus;
     }
 
+    public boolean isServiceNotResponding() {
+        return reason == Reason.CONNECTION || reason == Reason.TIMEOUT || reason == Reason.UNAVAILABLE;
+    }
+
     public String getUserMessage() {
         return userMessage;
     }
@@ -53,7 +61,7 @@ public class AiLabException extends RuntimeException {
         }
         if (status == 408 || status == 504) {
             return new AiLabException(Reason.TIMEOUT, status,
-                    "The AI service did not answer in time (HTTP " + status + "). Please try again.",
+                    notResponding(SERVICE, "HTTP " + status),
                     technical, null);
         }
         if (status == 429) {
@@ -61,9 +69,9 @@ public class AiLabException extends RuntimeException {
                     "The AI service is receiving too many requests (HTTP 429). Please try again in a moment.",
                     technical, null);
         }
-        if (status == 503) {
+        if (status == 502 || status == 503) {
             return new AiLabException(Reason.UNAVAILABLE, status,
-                    "The AI service is temporarily unavailable (HTTP 503). Please try again in a few minutes.",
+                    notResponding(SERVICE, "HTTP " + status),
                     technical, null);
         }
         if (status >= 500) {
@@ -78,15 +86,14 @@ public class AiLabException extends RuntimeException {
 
     public static AiLabException timeout(Throwable cause) {
         return new AiLabException(Reason.TIMEOUT, null,
-                "The AI service did not answer in time. Please try again.",
+                notResponding(SERVICE, "no answer in time"),
                 "AI service call timed out: " + rootMessage(cause), cause);
     }
 
     public static AiLabException connection(Throwable cause) {
-        String root = rootMessage(cause);
         return new AiLabException(Reason.CONNECTION, null,
-                "The AI service could not be reached (" + root + "). Please try again later.",
-                "AI service connection failure: " + root, cause);
+                notResponding(SERVICE, connectionFailure(cause)),
+                "AI service connection failure: " + rootMessage(cause), cause);
     }
 
     public static AiLabException invalidResponse(String detail, Throwable cause) {

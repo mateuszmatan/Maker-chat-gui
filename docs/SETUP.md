@@ -5,7 +5,7 @@
 | **Document** | Installation and deployment guide |
 | **Application** | `maker-chat-gui` (AIden) |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 12 December 2026 |
+| **Last updated** | 15 December 2026 |
 
 ## 1. Scope
 
@@ -26,6 +26,8 @@ This guide describes how to build, configure, run and deploy AIden. The applicat
 | BBH single sign-on | Provided by the BBH platform libraries. |
 | Container platform | OpenShift and the BBH Jenkins pipelines, for deployments to the R&D, QC and production environments. |
 
+The audit database, AI Lab, the data services and IDF belong to the environments. A run on a workstation with the profile `local` needs none of them, see section 5.
+
 If a checkout does not contain the `gradle/wrapper` directory, `./gradlew` stops with `Could not find or load main class org.gradle.wrapper.GradleWrapperMain`. In that case use a local Gradle installation and replace `./gradlew` with `gradle` in the commands below.
 
 ## 3. Build
@@ -43,7 +45,7 @@ The repository is one Gradle build with two modules. The module `frontend` wraps
 | `:backend:test` | Backend tests of all levels and the coverage report |
 | `:backend:check` | `test` and the coverage requirement of 60%, see the [testing guide](TESTING.md) |
 | `:backend:bootWar` | Builds the frontend, copies it to the backend and packages `backend/build/libs/makerchat.war` |
-| `:backend:bootRun` | Starts the application server from the build directory |
+| `:backend:bootRun` | Starts the application server from the build directory, with the development dependencies on the class path. This is the way to run the profile `local`, see section 5.1. |
 | `publish` | Publishes the WAR to the artifact repository |
 | `sonar` | Static analysis. The access token is read from the environment variable `SONAR_AUTH_TOKEN`. |
 
@@ -85,7 +87,7 @@ The application server is configured through Spring Boot properties in `backend/
 
 | Profile | File | Use |
 |---|---|---|
-| `local` | `application-local.yml` | Workstation. Single sign-on is switched off (`auth2.noAuth`) and the user is taken from `auth2.properties.userProfile`. |
+| `local` | `application-local.yml` | Workstation. Single sign-on is switched off (`auth2.noAuth`) and the user is taken from `auth2.properties.userProfile`. The audit database is an H2 database in memory with sample data, see section 5. |
 | `rd` | `application-rd.yml` | R&D environment |
 | `qc` | `application-qc.yml` | QC environment |
 | `prod` | `application-prod.yml` | Production |
@@ -96,7 +98,7 @@ The application server is configured through Spring Boot properties in `backend/
 | Property | Default | Description |
 |---|---|---|
 | `server.port` | `8080` | HTTP port |
-| `db.audit.url`, `db.audit.username`, `db.audit.driverClassName` | per profile | Connection to the audit database |
+| `db.audit.url`, `db.audit.username`, `db.audit.driverClassName` | per profile | Connection to the audit database. A URL that starts with `jdbc:h2:mem:` selects the embedded database of section 4.6. |
 | `db.audit.defaultSchema` | per profile | Schema that holds the audit tables. When empty, the tables are resolved in the schema of the database account. |
 | `db.audit.timeZone` | per profile | Time zone in which timestamps are stored |
 | `db.audit.showSql` | `false` | Writes every SQL statement of the application server to the log |
@@ -108,8 +110,10 @@ The application server is configured through Spring Boot properties in `backend/
 | `api.backends.<name>.domains` | | Identifiers of the domains that are served by the data service |
 | `api.kdb-service.baseUrl`, `api.kdb-service.endpoint.querySql` | per profile | Address of Maker-chat Service KDB. The entry `api.backends.kdb.url` is composed from these two values. |
 | `api.oracle-service.baseUrl`, `api.oracle-service.endpoint.querySql` | | Address of the data service for Oracle. The entry `api.backends.oracle.url` is composed from these two values. |
-| `api.data-service-timeout` | `120s` | Longest time the application server waits for a data service |
+| `api.data-service-timeout` | `120s` | Longest time the application server waits for a data service or for IDF |
 | `api.idf-service.*` | per profile | Address and retry settings of IDF |
+| `api.status-check-timeout` | `5s` | Longest time the status check of section 8.1 waits for the answer of one service |
+| `api.status-check-reuse` | `5s` | Time for which the result of a status check is reused before the services are asked again |
 | `api.fund-accounting.domainId` | per profile | Identifier of the Fund Accounting domain in the configuration tables |
 | `war.data-table.messages-max-count` | `50` | Number of rows of a result that are sent to the browser |
 | `access.admin-permission` | `admin` | Name of the permission that opens the Admin panel |
@@ -118,6 +122,7 @@ The application server is configured through Spring Boot properties in `backend/
 | `auth2.*` | per profile | Settings of the BBH single sign-on library |
 | `apigee.client.*` | per profile | Client of the BBH entitlement API |
 | `splunkConfig.*` | per profile | Settings of the BBH monitoring library |
+| `logging.level.com.bbh.securityrequest.validatesession.SessionValidator` | `WARN` | Log level of the session validation of the BBH single sign-on library, see section 8.2 |
 | `springdoc.swagger-ui.path` | `/swagger-ui.html` | Address of Swagger UI |
 | `springdoc.swagger-ui.enabled`, `springdoc.api-docs.enabled` | `true` | Serve Swagger UI and the OpenAPI document |
 
@@ -150,26 +155,81 @@ Users, their permissions and their roles are administered in AdminLite. The appl
 
 Credentials such as tokens, passwords and client secrets belong to the environment and not to the source repository.
 
-- On a workstation, the application server reads a file named `.env` from the working directory at start-up. The file is excluded from version control. Every entry is a property, for example `api.ai-lab.token=<token>`.
+- On a workstation, the application server reads a file named `.env` from the working directory at start-up; with `:backend:bootRun` this is the directory `backend`. The file is excluded from version control. Every entry is a property, for example `api.ai-lab.token=<token>`. The file takes precedence over `application.yaml`, and the file of the active profile takes precedence over `.env`. A value that the profile file sets is therefore replaced on the command line or by an environment variable, see section 4.2.
 - On OpenShift, provide credentials to the Deployment as environment variables from a Secret.
 - The password of the audit database account is not configured as a property. It is read from the BBH password store through the entry `ois.entries.auditPassword`.
 
 ### 4.6 Audit database
 
-The application server does not create or change database objects. The schema with the tables of the [backend guide](BACKEND.md), section 7, must exist before the first start. At start-up the application server checks that every table is reachable and writes the result to the log with the prefix `[DB-DIAG]`.
+| Database | Selected by | Schema and data |
+|---|---|---|
+| Oracle | Every value of `db.audit.url` that does not start with `jdbc:h2:mem:`. This is the case in the profiles `rd`, `qc` and `prod`. | The application server does not create or change database objects. The schema with the tables of the [backend guide](BACKEND.md), section 7, must exist before the first start. The password of the account is read from the BBH password store. |
+| Embedded H2 database in memory | A value of `db.audit.url` that starts with `jdbc:h2:mem:`. This is the case in the profile `local`. | The application server creates the tables from its entities and fills them from the script `backend/src/main/resources/db/sample-data.sql` at every start. The data is kept in the memory of the process and is lost when the application server stops. The BBH password store is not read. |
+
+Tables are created and the script is run for the embedded database only. Neither can happen in a database with another URL.
+
+At start-up the application server checks that every table is reachable and writes the result to the log with the prefix `[DB-DIAG]`.
 
 ## 5. Run on a workstation
 
 ### 5.1 Application server
 
 ```bash
-./gradlew :backend:bootWar
-java -jar backend/build/libs/makerchat.war --spring.profiles.active=local
+./gradlew :frontend:copyToBackend :backend:bootRun --args="--spring.profiles.active=local"
 ```
 
-The profile `local` connects to the audit database, AI Lab and the data services configured in `application-local.yml` and signs every request in as the user defined under `auth2.properties.userProfile`. The application is then available at `http://localhost:8080`.
+The command builds the frontend, copies it into the resources of the backend and starts the application server with the profile `local`. The application is then available at `http://localhost:8080`. Once the frontend has been copied, `:backend:bootRun` alone starts the application server with the same user interface. In an IDE, run the class `MakerChatApplication` of the module `backend` with the active profile `local`.
 
-### 5.2 Frontend development server
+The profile `local` needs no further configuration and no other service:
+
+| Aspect | Behaviour in the profile `local` |
+|---|---|
+| User | Every request is signed in as the user defined under `auth2.properties.userProfile`. The permissions listed there open the Admin panel and the GPM view. |
+| Audit database | An H2 database in the memory of the process, created and filled with sample data at every start, see section 5.2 |
+| AI Lab, data services, IDF | The addresses of `application-local.yml` are used as they are. None of the services has to be running, see section 5.3. |
+
+H2 is declared as a development dependency (`developmentOnly`). It is on the class path of `:backend:bootRun` and of an IDE, and it is not packaged into the WAR. The WAR is therefore started with a profile whose audit database is Oracle, and not with the profile `local` as delivered.
+
+### 5.2 Sample data
+
+The script `backend/src/main/resources/db/sample-data.sql` fills the embedded database with a history that can be explored in all three tabs.
+
+| Data | Content |
+|---|---|
+| Domains | Foreign Exchange and Fund Accounting Central Pricing, each with an active prompt version. Foreign Exchange has a second version that is not active. |
+| Users | The user of the profile `local` and three further users |
+| Conversations | 40 conversations with 47 questions from the last 13 days. 15 conversations in both domains belong to the user of the profile `local` and appear in the history of the Chat view. |
+| Outcomes | Result tables, questions rejected by the model, a database error, questions without a prepared query, and questions that failed because the data service, AI Lab or IDF did not respond |
+| Reference data | The role mapping of the two domains and the reasons for negative feedback |
+
+All dates of the script are relative to the moment of the start, so the history is recent at every start. The active prompt versions carry no text of their own, so a question that reaches AI Lab is sent with the prompt built into the application. Everything that is entered while the application server runs is kept until it stops.
+
+### 5.3 Services that are not running
+
+The application server starts and stays in operation when a data service, IDF or AI Lab is not running. No replacement service and no separate configuration is used in that case.
+
+| Situation | Behaviour |
+|---|---|
+| Start-up | The start-up does not wait for any of these services. The dictionary of sensitive terms is requested from IDF in the background, every 60 seconds until IDF answers. |
+| A question needs a service that does not respond | The question is answered with `<service> is not responding (<reason>).`, for example `KDB service is not responding (Connection refused).` The event is recorded as failed with this message. |
+| Admin panel | The section Services shows the service with a red status, the reason and the time of its last response |
+| GPM view | A notice above the event table names every service that is not responding. The failed events show their message in the table. |
+
+The same applies in every environment, see section 8.1.
+
+### 5.4 Oracle as the audit database of a local run
+
+To run the profile `local` against an Oracle schema, pass the connection on the command line:
+
+```bash
+./gradlew :backend:bootRun --args="--spring.profiles.active=local --db.audit.url=jdbc:oracle:thin:@//<host>:<port>/<service name> --db.audit.driverClassName=oracle.jdbc.OracleDriver --db.audit.username=<account> --db.audit.defaultSchema=<schema>"
+```
+
+The same values can be set as the environment variables `DB_AUDIT_URL`, `DB_AUDIT_DRIVERCLASSNAME`, `DB_AUDIT_USERNAME` and `DB_AUDIT_DEFAULTSCHEMA`, for example in the run configuration of an IDE. The file `.env` cannot replace them, because the profile file takes precedence over it, see section 4.5.
+
+The password of the account is then read from the BBH password store through the entry `ois.entries.auditPassword`, and the application server neither creates tables nor loads the sample data.
+
+### 5.5 Frontend development server
 
 For work on the user interface, start the application server as in section 5.1 and the Angular development server next to it. The development server reloads on every change and forwards requests under `/api` to `http://localhost:8080`.
 
@@ -180,14 +240,15 @@ npm run start:proxy
 
 The user interface is then available at `http://localhost:4200`.
 
-### 5.3 Verify the start
+### 5.6 Verify the start
 
 | Check | Address | Expected result |
 |---|---|---|
-| User interface | `http://localhost:8080/` | The Chat view with the domains of the user |
+| User interface | `http://localhost:8080/` | The Chat view with the two domains of the user and, in the profile `local`, the sample conversations in the history |
 | Session | `http://localhost:8080/api/access` | The LAN ID of the user and the areas the user may open |
 | API description | `http://localhost:8080/swagger-ui.html` | Swagger UI with the groups "Admin panel" and "GPM view" |
-| Request flow | Ask a question in the Chat view, then open the GPM tab | The event appears at the top of the table; its details show the communication path with timings |
+| Services | The section Services of the Admin tab | One row per service. The audit database is up and running; a service that is not running is shown as not responding. |
+| Request flow | Ask a question in the Chat view, then open the GPM tab | The event appears at the top of the table; its details show the communication path with timings. When a service the question needs is not running, the answer and the event carry the message that the service is not responding. |
 
 ## 6. Container image
 
@@ -259,14 +320,30 @@ The application server keeps the domain context of signed-in users in memory, se
 3. The user interface opens and shows the domains of the signed-in user.
 4. A question in the Chat view returns a result table.
 5. The event of that question appears in the GPM view. Its details show all steps as successful, and the trace identifier of the data service equals the request identifier of the event.
+6. The section Services of the Admin panel shows every service, the audit database and the dictionary of sensitive terms as up and running, and the GPM view shows no notice about a service.
 
 ## 8. Operation
 
-### 8.1 Health
+### 8.1 Health and status of the services
 
 | Endpoint | Use |
 |---|---|
 | `/actuator/health/readiness` | Readiness probe of the Deployment |
+| `/api/admin/services`, `/api/gpm/services` | Status of the services the application server calls, shown in the section Services of the Admin panel and in the notice of the GPM view. See the [API reference](API.md), section 8. |
+
+The application server does not depend on the data services, on IDF or on AI Lab at start-up, and the readiness probe does not check them. Their status is determined on request:
+
+| Row of the status | How it is determined |
+|---|---|
+| Data service, one row for every service that serves a domain | `GET` on the path `/actuator/health` of the host of the service |
+| IDF service | `GET` on the path `/actuator/health` of the host of IDF |
+| AI Lab | `GET` on the configured address of AI Lab |
+| Audit database | A connection is opened and validated |
+| DLP dictionary | Up once the dictionary of sensitive terms has been loaded from IDF |
+
+A service is up and running when it answers with an HTTP status below 500 within `api.status-check-timeout`. Any such answer shows that the service is reached and able to answer, so a status such as 404 or 405 also counts; the status is shown with the row. A service is not responding when it cannot be reached, does not answer in time or answers with a status of 500 or above. The check sends no question and no SQL.
+
+A check is made when the status is requested, and its result is reused for `api.status-check-reuse`. The user interface requests the status every time the GPM view reads the event list, when the section Services is opened and every 30 seconds while that section is shown. The time of the last response of a service is kept in memory since the start of the application server.
 
 ### 8.2 Logging
 
@@ -275,9 +352,13 @@ The application server keeps the domain context of signed-in users in memory, se
 | `[DB-CONFIG]`, `[JPA-CONFIG]` | Database connection and persistence settings at start-up. Passwords are not logged. |
 | `[DB-DIAG]` | Result of the check that every audit table is reachable |
 | `[USER-INFO]` | Resolution of the signed-in user and of the user's domains |
+| `[SERVICE-STATUS]` | A service changed between responding and not responding in the status check of section 8.1. One entry per change. |
+| `DLP dictionary ...` | Loading of the dictionary of sensitive terms after the start: one warning when IDF does not respond, one entry when the dictionary is loaded |
 | `... for Event ID: <id>` | Progress and failures of one request. The event ID is the key of the event in the GPM view. |
 
 The log contains the full text of questions and of generated SQL. Handle the log with the same care as the data the statements refer to. The BBH monitoring library forwards selected entries to Splunk.
+
+The session validation of the BBH single sign-on library (`SessionValidator`) writes informational entries for every validation. Its log level is set to `WARN` in `application.yaml`, so these entries are not written and its warnings and errors still are. The level is changed with the property `logging.level.com.bbh.securityrequest.validatesession.SessionValidator`.
 
 ### 8.3 Security
 
@@ -292,7 +373,8 @@ The log contains the full text of questions and of generated SQL. Handle the log
 | Limit | Value | Setting |
 |---|---|---|
 | Wait for AI Lab | 120 seconds | `api.ai-lab.timeoutSeconds` |
-| Wait for a data service | 120 seconds | `api.data-service-timeout` |
+| Wait for a data service or for IDF | 120 seconds | `api.data-service-timeout` |
+| Wait for one service in the status check | 5 seconds | `api.status-check-timeout` |
 | Size of one answer of a data service | 16 MB | Fixed in `WebClientConfig` |
 | Rows of a result sent to the browser | 50 | `war.data-table.messages-max-count` |
 | Rows of a result shown in the event details of the GPM view | 50 | Fixed in `EventLogService` |
@@ -308,6 +390,8 @@ An export to CSV or Excel contains all rows of a result.
 | The installation of the frontend dependencies fails with `E404` for a package of the scope `@v6` | npm is not configured for the BBH npm registry | Configure the registry and install again, section 3.2 |
 | `npm ci` reports that `package.json` and `package-lock.json` are not in sync | A dependency was changed in `package.json` without the lock file | Run `npm install` in the directory `frontend` and commit the lock file, section 3.3 |
 | `:frontend:testAngular` prints `Skipping testAngular: CHROME_BIN not set or not found.` | The environment variable does not point to an existing file | Set `CHROME_BIN` to the Chrome binary, see the [testing guide](TESTING.md), section 4.2 |
+| Start-up with the profile `local` fails with `Could not load JDBC driver class [org.h2.Driver]` | The WAR was started with the profile `local`. H2 is a development dependency and is not part of the WAR. | Start the application server with `:backend:bootRun` or from an IDE, section 5.1 |
+| A question is answered with `<service> is not responding` | The service could not be reached, did not answer in time or answered with HTTP 502, 503 or 504 | Open the section Services of the Admin panel for the reason and the time of the last response, then check the service and its address in the configuration |
 | Start-up fails with `OIS auditPassword password is not initialized` | The password of the audit database account could not be read from the BBH password store | Check the entry `ois.entries.auditPassword` of the profile |
 | `[DB-DIAG]` reports a missing table, or a request fails with `ORA-00942` | The audit tables are not in the configured schema, or the database account has no grant | Check `db.audit.defaultSchema` and the grants of the account |
 | A question is answered with "something went wrong" and an event ID | The request could not be prepared, for example because the domain context of the user is not loaded | Reload the application so that the user information is read again, then open the event in the GPM view |

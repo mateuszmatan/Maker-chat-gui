@@ -4,6 +4,24 @@
         <p class="app-page__subtitle">Event log of every prompt with the result and timing of each processing stage</p>
     </header>
 
+    @if (servicesNotResponding().length) {
+        <div class="alert alert-danger gpm__services" role="alert">
+            <strong class="gpm__services-title">{{ servicesNotResponding().length === 1 ? 'A service is not responding' : servicesNotResponding().length + ' services are not responding' }}</strong>
+            <ul class="gpm__services-list">
+                @for (service of servicesNotResponding(); track service.key) {
+                    <li>
+                        <strong>{{ service.name }}</strong>: {{ service.detail ?? 'No answer' }}.
+                        @if (service.lastResponse) {
+                            Last response {{ service.lastResponse | bbhDate: true }}.
+                        } @else {
+                            No response since the application started.
+                        }
+                    </li>
+                }
+            </ul>
+        </div>
+    }
+
     <form class="app-filters" (ngSubmit)="search()">
         <div class="app-filters__field">
             <label class="form-label" for="gpm-lan-id">LAN ID</label>
@@ -73,6 +91,9 @@
                             <td>
                                 @if (event.failed) {
                                     <span class="app-status app-status--failed">Failed</span>
+                                    @if (event.failure) {
+                                        <div class="gpm__failure">{{ event.failure }}</div>
+                                    }
                                 } @else {
                                     <span class="app-status app-status--success">Success</span>
                                 }

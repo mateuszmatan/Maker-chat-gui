@@ -38,6 +38,12 @@ describe('AdminApiService', () => {
         http.expectOne({method: 'DELETE', url: '/api/admin/prompts/7'});
     });
 
+    it('reads the status of the services', () => {
+        api.services().subscribe();
+
+        expect(http.expectOne('/api/admin/services').request.method).toBe('GET');
+    });
+
     it('asks for metrics of a period given as calendar days', () => {
         api.metrics(new Date(2026, 10, 12), new Date(2026, 11, 11)).subscribe();
 

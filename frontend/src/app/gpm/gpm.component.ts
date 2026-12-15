@@ -4,7 +4,7 @@ import {FormsModule} from '@angular/forms';
 import {ActivatedRoute, Router} from '@angular/router';
 import {V6OtherComponentsModule} from '@v6/v6-other-components';
 import {map} from 'rxjs/operators';
-import {EventRow, EventSort} from '../model/admin-model';
+import {EventRow, EventSort, ServiceStatus} from '../model/admin-model';
 import {BbhDatePipe} from '../pipes/bbh-date-pipe';
 import {DurationPipe} from '../pipes/duration-pipe';
 import {GpmApiService} from '../services/gpm-api.service';
@@ -55,6 +55,8 @@ export class GpmComponent implements OnInit {
     readonly events = signal<EventRow[]>([]);
     readonly totalEvents = signal(0);
     readonly loading = signal(false);
+    readonly services = signal<ServiceStatus[]>([]);
+    readonly servicesNotResponding = computed(() => this.services().filter(service => !service.up));
 
     readonly firstRow = computed(() => this.totalEvents() === 0 ? 0 : this.page() * this.size() + 1);
     readonly lastRow = computed(() => Math.min(this.totalEvents(), (this.page() + 1) * this.size()));
@@ -132,6 +134,10 @@ export class GpmComponent implements OnInit {
         if (!this.periodIsValid()) {
             return;
         }
+        this.api.services().subscribe({
+            next: services => this.services.set(services),
+            error: () => this.services.set([]),
+        });
         this.loading.set(true);
         this.api.events({
             lanId: this.lanId(),

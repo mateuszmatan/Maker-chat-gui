@@ -11,7 +11,9 @@ class ApiContractRegressionSpec extends ApplicationSpecification {
 
     static final String QUESTION = 'Show me the total FX volume by currency pair since January 2026'
     static final String LOCAL_DATE_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?/
-    static final Set<String> EVENT_ROW = ['eventId', 'lanId', 'requestTimestamp', 'promptStart', 'domainId', 'failed', 'durationMs']
+    static final Set<String> EVENT_ROW = ['eventId', 'lanId', 'requestTimestamp', 'promptStart', 'domainId', 'failed', 'durationMs',
+                                          'failure']
+    static final Set<String> SERVICE_STATUS = ['key', 'name', 'address', 'up', 'checkedAt', 'lastResponse', 'responseMs', 'detail']
     static final Set<String> BUCKET = ['key', 'prompts', 'failures', 'failurePct', 'p95Ms']
 
     Map answer
@@ -62,6 +64,19 @@ class ApiContractRegressionSpec extends ApplicationSpecification {
         getJson('/api/admin/domains')*.keySet().every { it == ['id', 'name', 'activeVersion', 'backend'] as Set }
         getJson("/api/admin/domains/${FOREIGN_EXCHANGE}/prompts")[0].keySet() ==
                 ['id', 'domainId', 'version', 'prompt', 'active', 'used', 'createdBy', 'createdTimestamp', 'updatedBy', 'updatedTimestamp'] as Set
+    }
+
+    def "the service status keeps the fields the status table and the GPM notice read"() {
+        when:
+        signInAsAdministrator()
+        def forAdministrators = getJson('/api/admin/services')
+        signInAsProductionManager()
+        def forProductionManagers = getJson('/api/gpm/services')
+
+        then:
+        (forAdministrators + forProductionManagers)*.keySet().every { it == SERVICE_STATUS }
+        forAdministrators*.key == forProductionManagers*.key
+        forAdministrators.every { it.up instanceof Boolean && it.checkedAt ==~ LOCAL_DATE_TIME }
     }
 
     def "the metrics keep the fields the charts and tables read"() {

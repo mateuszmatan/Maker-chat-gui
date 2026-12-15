@@ -54,6 +54,13 @@ describe('AppComponent', () => {
         expect(pageTitles(page)).toEqual(['Chat', 'GPM', 'Admin']);
     });
 
+    it('adds no tooltip marks to the navigation tabs', () => {
+        const page = render({lanId: 'A1', admin: true, gpm: true});
+        const pages = (page.querySelector('v6-navigation') as unknown as { pages: object[] }).pages;
+
+        expect(pages.map(navigationPage => Object.keys(navigationPage))).toEqual([['link', 'title'], ['link', 'title'], ['link', 'title']]);
+    });
+
     it('passes the application and user name to the common header', () => {
         const page = render({lanId: 'A1', admin: false, gpm: false});
         const header = page.querySelector('v6-common-header') as unknown as { hubName: string; userName: string };

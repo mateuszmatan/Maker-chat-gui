@@ -118,6 +118,7 @@ dependencies {
 
     testImplementation "org.springframework.boot:spring-boot-starter-test:${springBootVer}"
     testImplementation "com.h2database:h2:${h2Ver}"
+    developmentOnly "com.h2database:h2:${h2Ver}"
 
     testImplementation platform("org.apache.groovy:groovy-bom:${groovyVer}")
     testImplementation "org.spockframework:spock-core:${spockVer}"

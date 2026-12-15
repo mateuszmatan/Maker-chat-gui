@@ -1,7 +1,6 @@
 package com.bbh.itss.makerchat.service.api.kdb;
 
 import static com.bbh.itss.makerchat.utils.ErrorMessages.abbreviate;
-import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 
 import com.bbh.itss.makerchat.monitoring.splunk.LogData;
@@ -13,6 +12,7 @@ import com.bbh.ta.platform.monitoring.splunk.SplunkLogger;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -25,6 +25,8 @@ import reactor.core.publisher.Mono;
 @Slf4j
 @Service
 public class KDBSqlService {
+
+    private static final Set<Integer> ANSWERS_OF_AN_UNAVAILABLE_SERVICE = Set.of(502, 503, 504);
 
     @Autowired
     @Qualifier("webClient")
@@ -61,10 +63,12 @@ public class KDBSqlService {
                 .bodyValue(sql)
                 .retrieve()
                 .onStatus(
-                        status -> status.value() == SERVICE_UNAVAILABLE.value(),
+                        status -> ANSWERS_OF_AN_UNAVAILABLE_SERVICE.contains(status.value()),
                         response -> response.bodyToMono(String.class)
                                 .defaultIfEmpty("")
-                                .flatMap(body -> Mono.error(new ServiceUnavailableException(unavailableMessage(body))))
+                                .onErrorReturn("")
+                                .flatMap(body -> Mono.error(new ServiceUnavailableException(
+                                        unavailableReason(response.statusCode().value(), body))))
                 )
                 .onStatus(
                         HttpStatusCode::isError,
@@ -82,14 +86,14 @@ public class KDBSqlService {
                 )
                 .bodyToMono(KdbResponse.class)
                 .timeout(dataServiceTimeout, Mono.error(() -> new ServiceUnavailableException(
-                        "The data service did not answer within " + dataServiceTimeout.toSeconds() + " seconds")))
+                        "no answer within " + dataServiceTimeout.toSeconds() + " seconds")))
                 .block();
 
     }
 
-    private static String unavailableMessage(String body) {
+    private static String unavailableReason(int status, String body) {
         String detail = abbreviate(body);
-        return "KDB service is temporarily unavailable (HTTP 503)" + (detail.isEmpty() ? "" : ": " + detail);
+        return "HTTP " + status + (detail.isEmpty() ? "" : ": " + detail);
     }
 
     private KdbResponse parseErrorBody(String body) {

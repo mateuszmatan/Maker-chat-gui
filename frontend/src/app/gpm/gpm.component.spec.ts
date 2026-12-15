@@ -3,7 +3,7 @@ import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {FormsModule} from '@angular/forms';
 import {ActivatedRoute, convertToParamMap, ParamMap, Router} from '@angular/router';
 import {BehaviorSubject, of, throwError} from 'rxjs';
-import {EventPage, EventRow} from '../model/admin-model';
+import {EventPage, EventRow, ServiceStatus} from '../model/admin-model';
 import {UserInfo} from '../model/chat-history-model';
 import {BbhDatePipe} from '../pipes/bbh-date-pipe';
 import {DurationPipe} from '../pipes/duration-pipe';
@@ -24,20 +24,28 @@ describe('GpmComponent', () => {
 
     const event = (overrides: Partial<EventRow>): EventRow => ({
         eventId: 71, lanId: 'A100001', requestTimestamp: '2026-12-11T14:49:50', promptStart: 'Show me the total FX volume by',
-        domainId: 2, failed: false, durationMs: 777, ...overrides,
+        domainId: 2, failed: false, durationMs: 777, failure: null, ...overrides,
     });
     const firstPage: EventPage = {
-        content: [event({}), event({eventId: 72, lanId: null, domainId: 9, failed: true, durationMs: 46})],
+        content: [event({}), event({eventId: 72, lanId: null, domainId: 9, failed: true, durationMs: 46,
+            failure: 'KDB service is not responding (no answer within 120 seconds).'})],
         totalElements: 66,
     };
+    const service = (overrides: Partial<ServiceStatus>): ServiceStatus => ({
+        key: 'backend:kdb', name: 'KDB service', address: 'http://kdb.example/actuator/health', up: true,
+        checkedAt: '2026-12-15T10:02:11', lastResponse: '2026-12-15T10:02:11', responseMs: 23, detail: 'HTTP 200', ...overrides,
+    });
+    const notice = (): string[] => Array.from(page.querySelectorAll('.gpm__services li'))
+        .map(entry => entry.textContent?.replace(/\s+/g, ' ').trim() ?? '');
     const lastQuery = () => api.events.calls.mostRecent().args[0];
 
     beforeEach(() => {
-        api = jasmine.createSpyObj<GpmApiService>('GpmApiService', ['events', 'details']);
+        api = jasmine.createSpyObj<GpmApiService>('GpmApiService', ['events', 'details', 'services']);
         notifications = jasmine.createSpyObj<NotificationService>('NotificationService', ['notifyError']);
         router = jasmine.createSpyObj<Router>('Router', ['navigate']);
         queryParameters = new BehaviorSubject(convertToParamMap({}));
         api.events.and.returnValue(of(firstPage));
+        api.services.and.returnValue(of([service({})]));
         const userData$ = new BehaviorSubject<UserInfo>({name: 'ANN', domains: [{id: 2, name: 'Foreign Exchange'}]});
 
         TestBed.configureTestingModule({
@@ -77,6 +85,60 @@ describe('GpmComponent', () => {
         expect(rows[1].textContent).toContain('Failed');
         expect(rows[1].textContent).toContain('Domain 9');
         expect(page.querySelector('.gpm__paging-summary')?.textContent).toBe('Events 1 to 25 of 66');
+    });
+
+    it('shows the reason of a failed event below its result', () => {
+        const rows = page.querySelectorAll('tbody tr');
+
+        expect(rows[0].querySelector('.gpm__failure')).toBeNull();
+        expect(rows[1].querySelector('.gpm__failure')?.textContent).toBe('KDB service is not responding (no answer within 120 seconds).');
+    });
+
+    it('shows no notice while every service is responding', () => {
+        expect(api.services).toHaveBeenCalledTimes(1);
+        expect(page.querySelector('.gpm__services')).toBeNull();
+    });
+
+    it('names every service that is not responding with the reason and its last response', () => {
+        api.services.and.returnValue(of([
+            service({}),
+            service({key: 'idf', name: 'IDF service', up: false, lastResponse: '2026-12-15T09:40:00', detail: 'No answer within 5 seconds'}),
+            service({key: 'ai-lab', name: 'AI Lab', up: false, lastResponse: null, detail: null}),
+        ]));
+        component.search();
+        fixture.detectChanges();
+
+        expect(page.querySelector('.gpm__services-title')?.textContent).toBe('2 services are not responding');
+        expect(notice()).toEqual([
+            'IDF service: No answer within 5 seconds. Last response 12/15/2026 09:40:00.',
+            'AI Lab: No answer. No response since the application started.',
+        ]);
+    });
+
+    it('reads the status of the services with every search and removes the notice after a recovery', () => {
+        api.services.and.returnValue(of([service({up: false, detail: 'HTTP 503'})]));
+        component.search();
+        fixture.detectChanges();
+        expect(page.querySelector('.gpm__services-title')?.textContent).toBe('A service is not responding');
+        expect(notice()).toEqual(['KDB service: HTTP 503. Last response 12/15/2026 10:02:11.']);
+
+        api.services.and.returnValue(of([service({})]));
+        component.search();
+        fixture.detectChanges();
+        expect(page.querySelector('.gpm__services')).toBeNull();
+        expect(api.services).toHaveBeenCalledTimes(3);
+    });
+
+    it('shows the events without a notice when the status of the services cannot be read', () => {
+        api.services.and.returnValue(of([service({up: false})]));
+        component.search();
+        api.services.and.returnValue(throwError(() => new Error('offline')));
+        component.search();
+        fixture.detectChanges();
+
+        expect(page.querySelector('.gpm__services')).toBeNull();
+        expect(page.querySelectorAll('tbody tr').length).toBe(2);
+        expect(notifications.notifyError).not.toHaveBeenCalled();
     });
 
     it('names a missing domain with a dash', () => {

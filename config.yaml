@@ -118,7 +118,6 @@ projects:
           nexus:
             authfile: '/etc/secrets/nexus-push-secret/.dockerconfigjson'
 
-#        ------------NOT SET-------------------
         qc:
           host:         ""
           user:         ""

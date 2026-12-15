@@ -67,7 +67,7 @@ export class PromptsComponent implements OnInit {
     }
 
     startEditing(version: PromptVersion): void {
-        this.editor.set({versionId: version.id, prompt: version.prompt, activate: version.used && version.active});
+        this.editor.set({versionId: version.id, prompt: version.prompt ?? '', activate: version.used && version.active});
     }
 
     updateEditor(change: Partial<PromptEditor>): void {

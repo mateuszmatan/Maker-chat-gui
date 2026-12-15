@@ -72,7 +72,7 @@ describe('DomainPicker', () => {
         select({id: 3, title: 'Fund Accounting'});
 
         expect(selectedDomain()).toEqual(fa);
-        expect(page.querySelector('.btn-filter')?.textContent).toBe('Your domains is Fund Accounting');
+        expect(page.querySelector('.btn-filter')?.textContent).toBe('Your domain is Fund Accounting');
         expect(popOver().header()).toBe('Selected Fund Accounting');
         expect(popOver().close).toHaveBeenCalledTimes(1);
     });
@@ -90,7 +90,7 @@ describe('DomainPicker', () => {
         start([fx, fa], {groupId: 9, conversationDomain: fa});
 
         expect(popOver().disabled()).toBeTrue();
-        expect(page.querySelector('.btn-filter')?.textContent).toBe('Your domains is Fund Accounting');
+        expect(page.querySelector('.btn-filter')?.textContent).toBe('Your domain is Fund Accounting');
     });
 
     it('locks the list while an answer is being loaded', () => {

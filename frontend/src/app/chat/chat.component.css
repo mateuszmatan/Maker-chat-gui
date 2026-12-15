@@ -28,14 +28,15 @@
     display: flex;
     flex-shrink: 0;
     justify-content: flex-end;
-    padding: 12px 32px 0;
+    padding: 12px 32px;
+    border-bottom: 1px solid var(--app-border);
 }
 
 .chat-messages {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 4px 32px 24px;
+    padding: 12px 32px 24px;
 }
 
 .chat-messages__column {

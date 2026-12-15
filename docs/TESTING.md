@@ -5,7 +5,7 @@
 | **Document** | Testing guide |
 | **Application** | `maker-chat-gui` (AIden) |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 12 December 2026 |
+| **Last updated** | 15 December 2026 |
 
 ## 1. Scope
 
@@ -15,12 +15,14 @@ This guide describes the automated tests of AIden: what each level of testing co
 
 | Level | Specifications | Tests | What it establishes |
 |---|---|---|---|
-| Unit | `config`, `controller`, `mapper`, `repository`, `service`, `utils`, `validator` | 277 | The behaviour of one class with its collaborators replaced by Spock mocks: the chat flow with every outcome, the classification of AI Lab failures, the client of the data services, the SQL checks, export, feedback, permissions, prompt versions, event list, metrics and the model of the communication path. Repository specifications run against H2. |
-| Smoke | `smoke/ApplicationSmokeSpec` | 12 | The assembled application answers over HTTP: a question from the request to the result table, history, export, feedback, the GPM list and the path of an event, a new prompt version that is used by the next question, metrics, the access rules, the OpenAPI document with the complete list of the Admin panel paths, and the page routes |
-| Regression | `regression/ApiContractRegressionSpec` | 13 | The contract other components depend on: the names of all JSON fields of the API, the form of dates and status values, the request sent to AI Lab, the request sent to a data service, the problem documents |
+| Unit | `config`, `controller`, `mapper`, `repository`, `service`, `utils`, `validator` | 350 | The behaviour of one class with its collaborators replaced by Spock mocks: the chat flow with every outcome, the classification of AI Lab failures, the clients of the data services and of IDF, the messages for a service that does not respond, the status check of the services, the loading of the dictionary of sensitive terms in the background, the SQL checks, export, feedback, permissions, prompt versions, event list, metrics and the model of the communication path. Repository specifications run against H2. `config/db/EmbeddedAuditDatabaseSpec` builds the embedded database of the profile `local` and reads its sample data through the repositories and the event list. |
+| Smoke | `smoke/ApplicationSmokeSpec` | 16 | The assembled application answers over HTTP: a question from the request to the result table, history, export, feedback, the GPM list and the path of an event, a new prompt version that is used by the next question, metrics, the status of the services, the access rules, the log level of the session validation, the OpenAPI document with the complete list of the Admin panel paths, and the page routes |
+| Regression | `regression/ApiContractRegressionSpec` | 14 | The contract other components depend on: the names of all JSON fields of the API, the form of dates and status values, the request sent to AI Lab, the request sent to a data service, the problem documents |
 | Regression | `regression/ChatFlowRegressionSpec` | 11 | Every way a request can end, with the message to the user, the calls that were and were not made, the status of every stage and step, and times that add up to the total time of the event; the profile a user receives at the first sign-on |
 | Regression | `regression/AdministrationRegressionSpec` | 23 | The rules of the Admin panel and of the GPM view: exactly one active prompt version, version numbering, protection of the active version and of every version that a request has used, access to the Admin panel and to the GPM view by the permissions of the session alone, the filters, sorting and paging of the event list, the period of the metrics |
 | Regression | `regression/PromptVersionInUseRegressionSpec` | 1 | A prompt version is protected from the moment its first request is sent: a change is refused while that request is still waiting for the answer of AI Lab |
+| Regression | `regression/ServiceAvailabilityRegressionSpec` | 10 | The status of the services while they respond, when one stops responding and when it recovers, with the time of the last response; the message a user receives when AI Lab, the data service or IDF does not respond, and the same message in the event list and in the event details of the GPM view; every view is served while no service responds |
+| Regression | `regression/StartWithoutServicesRegressionSpec` | 1 | The application starts while none of the services answers, serves its views and reports every missing service in the status |
 | Performance | `performance/ApplicationPerformanceSpec` | 7 | The application's own overhead stays within fixed limits, see section 6 |
 
 ### 2.1 The test environment
@@ -31,7 +33,7 @@ The specifications of the smoke, regression and performance levels start the rea
 |---|---|
 | `ApplicationSlice` | The Spring configuration of the tests. It lists the controllers, services and configuration classes of the application explicitly. Replaced are only the accessor of the BBH single sign-on, so that a specification can choose the signed-in user, the BBH monitoring logger, and the TLS set-up of the AI Lab client, which needs the BBH trust store. |
 | `ApplicationSpecification` | Base class with the reference data (domains, a prompt version, a role mapping), sign-in helpers for a business user, a production manager and an administrator, and helpers that send requests and read JSON |
-| `ExternalServices` | AI Lab and a data service as real HTTP servers inside the test process. The application reaches them through its production HTTP clients, so serialisation, headers, status handling and time-outs are part of what is tested. |
+| `ExternalServices` | AI Lab, a data service and IDF as a real HTTP server inside the test process, with a health address for the status check. The application reaches them through its production HTTP clients, so serialisation, headers, status handling and time-outs are part of what is tested. |
 
 `ExternalServices` answers by key words in the question:
 
@@ -47,26 +49,30 @@ The specifications of the smoke, regression and performance levels start the rea
 
 The stand-in records every call it receives, so a specification can assert what was sent and what was never sent. Delays can be set per service to make the measured times predictable, and the answer of AI Lab can be held back to examine the application while a request is in progress.
 
+A specification can also take services away: `stopAnswering` makes one address or all addresses close the connection without an answer, the health address can report a failure, and the data service can answer like a gateway in front of a stopped service. `ExternalServices.SilentStarter` starts the application while nothing answers.
+
 A controller, service or configuration class that is added to the application must also be added to `ApplicationSlice`. Otherwise it does not take part in these levels, and a specification that needs it fails at start-up.
 
 ### 2.2 Outside the scope of the automated tests
 
 - The behaviour of the native queries of the event list on Oracle. The tests run them on H2.
 - The real AI Lab, the real data services and the BBH single sign-on.
+- The start of the application with the BBH platform libraries while a service is not running. The specifications start the application of section 2.1, in which the single sign-on and the monitoring logger are replaced.
+- The answer of the real services to the status check: `GET` on `/actuator/health` of the data services and of IDF, and `GET` on the address of AI Lab.
 - The correctness of generated SQL against real data.
 
 These points are verified after a deployment, see the [installation and deployment guide](SETUP.md), section 7.4.
 
 ## 3. Frontend tests
 
-The frontend has 30 specifications with 178 tests. They run in headless Chrome with Karma.
+The frontend has 31 specifications with 197 tests. They run in headless Chrome with Karma.
 
 | Area | What it establishes |
 |---|---|
 | Page frame and routes | The tabs shown for each combination of permissions, the route guards |
 | Chat | Sending a question, showing tables, messages and SQL, the domain picker, the history of conversations, feedback, export |
-| GPM | Filters, sorting, paging, the dialog of an event with the stage pipeline, the communication path with its times and the details shown for a stage or a step |
-| Admin | Prompt versions and metrics |
+| GPM | Filters, sorting, paging, the reason shown for a failed event, the notice about services that are not responding, the dialog of an event with the stage pipeline, the communication path with its times and the details shown for a stage or a step |
+| Admin | Prompt versions, metrics and the status of the services with its refresh every 30 seconds |
 | Services, pipes and helpers | The requests sent to the API, the formatting of dates and durations |
 
 HTTP calls are replaced by the testing module of Angular; no application server is needed.
@@ -113,19 +119,19 @@ The task is skipped when the environment variable `CHROME_BIN` does not point to
 
 The build measures coverage with JaCoCo. The task `check` fails when fewer than 60% of the instructions of the production code are covered. Code generated by Lombok is excluded from the measurement.
 
-| Measure | Required | Measured on 12 December 2026 |
+| Measure | Required | Measured on 15 December 2026 |
 |---|---|---|
-| Instructions | 60% by `check` | 92% |
-| Lines | 60% by the DevSecOps pipeline | 90% |
-| Branches | not enforced | 84% |
+| Instructions | 60% by `check` | 93% |
+| Lines | 60% by the DevSecOps pipeline | 92% |
+| Branches | not enforced | 85% |
 
-The measured values come from a run of all 344 tests.
+The measured values come from a run of all 433 tests.
 
 ### 5.2 Frontend
 
 Karma fails the test run when the coverage of statements, branches, functions or lines falls below 80%.
 
-| Measure | Required | Measured on 12 December 2026 |
+| Measure | Required | Measured on 15 December 2026 |
 |---|---|---|
 | Statements | 80% | 98% |
 | Branches | 80% | 89% |
@@ -138,15 +144,15 @@ The performance specification measures the work of the application server itself
 
 The limits are set far above the measured values on purpose. A failure indicates a real regression and not a busy build machine.
 
-| Scenario | Limit | Measured on 12 December 2026 |
+| Scenario | Limit | Measured on 15 December 2026 |
 |---|---|---|
-| A page of the event list from an audit log of 20,000 events | 95th percentile below 1 s | About 70 ms |
-| A filtered and sorted page of the event list | 95th percentile below 2 s | About 30 ms |
-| Metrics of 30 days over 20,000 events | 95th percentile below 5 s | About 120 ms |
+| A page of the event list from an audit log of 20,000 events | 95th percentile below 1 s | About 90 ms |
+| A filtered and sorted page of the event list | 95th percentile below 2 s | About 45 ms |
+| Metrics of 30 days over 20,000 events | 95th percentile below 5 s | About 130 ms |
 | The prompt versions of a domain with their use, from an audit log of 20,000 events | 95th percentile below 1 s | About 20 ms |
-| An answer of 5,000 rows, cut to the first 50 rows for the chat and for the event details | Question below 10 s; event details 95th percentile below 2 s | Question about 0.3 s; details about 20 ms |
-| 200 consecutive questions through the whole chat flow | 95th percentile below 1 s | About 40 ms |
-| 40 users asking five questions each at the same time, with 50 ms in AI Lab and 20 ms in the data service | All 200 questions answered and recorded with their timings, 95th percentile below 5 s, total below 30 s | 95th percentile about 0.3 s, total about 1.4 s |
+| An answer of 5,000 rows, cut to the first 50 rows for the chat and for the event details | Question below 10 s; event details 95th percentile below 2 s | Question about 0.2 s; details about 15 ms |
+| 200 consecutive questions through the whole chat flow | 95th percentile below 1 s | About 30 ms |
+| 40 users asking five questions each at the same time, with 50 ms in AI Lab and 20 ms in the data service | All 200 questions answered and recorded with their timings, 95th percentile below 5 s, total below 30 s | 95th percentile about 0.25 s, total about 1.1 s |
 
 The measured values are printed to the output of the specification and appear in the test report.
 
@@ -157,6 +163,7 @@ The measured values are printed to the output of the specification and appear in
 - Test a rule in a unit specification of the service that owns it, with Spock mocks for its collaborators.
 - Add a case to `ApiContractRegressionSpec` whenever a change affects a JSON field, a status value or a request to AI Lab or to a data service.
 - Add a case to `ChatFlowRegressionSpec` for every new way a request can end.
+- Add a case to `ServiceAvailabilityRegressionSpec` for every further service the application calls: its row in the status and the message when it does not respond.
 - Extend `ApplicationSmokeSpec` when a new function becomes available over HTTP.
 - Keep performance limits far above the measured values, and state the measured value in this guide.
 - Write a Jasmine specification next to every new component, service and pipe of the frontend.

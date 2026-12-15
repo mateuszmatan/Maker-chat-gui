@@ -96,5 +96,5 @@ export const getBasicMessage = (): ChatBubble => {
         withNewChatButton: true
     } as ChatBubble;
 }
-export const lotDomainsWelcomeText: string = 'Welcome to AIden! \n Please select a domain to get started, so I can provide the most relevant assistance.'
-export const oneDomainWelcomeText = (domain: string) => (`Welcome to AIden! \n You’re currently in the **${domain}** domain. How can I assist you today?`);
+export const lotDomainsWelcomeText: string = 'Welcome to AIden!\nPlease select a domain to get started, so I can provide the most relevant assistance.'
+export const oneDomainWelcomeText = (domain: string) => (`Welcome to AIden!\nYou’re currently in the **${domain}** domain. How can I assist you today?`);

@@ -7,6 +7,8 @@ import {BehaviorSubject} from "rxjs";
 import {AsyncPipe} from "@angular/common";
 import {ChatService} from "../../services/chat.service";
 
+const NO_DOMAIN = undefined as unknown as V6SingleSelectListItem;
+
 @Component({
     selector: 'app-domain-picker',
     imports: [
@@ -20,9 +22,8 @@ export class DomainPicker implements OnInit {
     domainList$: BehaviorSubject<V6SingleSelectListItem[]> = new BehaviorSubject([] as V6SingleSelectListItem[]);
     isDropdownDisabled: boolean = false;
     singleSelectPopover = viewChild<V6PopOverComponent>('singleSelectPopover');
-    // @ts-ignore
-    domainItem = signal<V6SingleSelectListItem>(undefined);
-    domainButtonText = computed(() => !!this.domainItem() ? `Your domains is ${this.domainItem().title}` : 'Select domain');
+    domainItem = signal<V6SingleSelectListItem>(NO_DOMAIN);
+    domainButtonText = computed(() => !!this.domainItem() ? `Your domain is ${this.domainItem().title}` : 'Select domain');
     domainHeaderText = computed(() => !!this.domainItem() ? `Selected ${this.domainItem().title}` : 'Select domain');
 
     constructor(protected userService: UserService, protected chatService: ChatService) {
@@ -52,8 +53,7 @@ export class DomainPicker implements OnInit {
         this.chatService.conversation$.subscribe((conversation: Conversation) => {
             const actualDomain = conversation.conversationDomain;
             if (!actualDomain) {
-                // @ts-ignore
-                this.domainItem.set(undefined);
+                this.domainItem.set(NO_DOMAIN);
                 this.isDropdownDisabled = false;
             } else {
                 this.domainItem.set({id: actualDomain.id, title: actualDomain.name});

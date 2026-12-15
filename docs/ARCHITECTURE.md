@@ -5,7 +5,7 @@
 | **Document** | Architecture and request flow |
 | **Application** | `maker-chat-gui` (AIden) |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 12 December 2026 |
+| **Last updated** | 15 December 2026 |
 
 This document describes the components of AIden, the path one question takes through them, and how the Global Production Management (GPM) view presents that path for a single event. It is written from the code of this repository and of the KDB data service. The diagrams are kept in this document as source in Mermaid notation, so that they are drawn from the source by any tool that supports the notation. The documentation contains no image files.
 
@@ -70,14 +70,16 @@ The two components with the bold outline are built from this repository. A dashe
 | Component | Responsibility | Location |
 |---|---|---|
 | AIden GUI, browser | Angular application with the Chat, GPM and Admin tabs. It sends one request per question and shows the answer. | `frontend/` |
-| AIden GUI, server | Spring Boot application packaged as a WAR. It serves the Angular application and the REST API under `/api`, runs the chat flow, and owns prompt versions, metrics and the event log. | `backend/` |
-| Audit database | Oracle schema owned by the GUI server. It holds the event log, the prompt versions per domain, the active version per domain, the user profiles and the role mapping. | BBH infrastructure |
+| AIden GUI, server | Spring Boot application packaged as a WAR. It serves the Angular application and the REST API under `/api`, runs the chat flow, owns prompt versions, metrics and the event log, and reports the status of the services it calls. | `backend/` |
+| Audit database | Oracle schema owned by the GUI server. It holds the event log, the prompt versions per domain, the active version per domain, the user profiles and the role mapping. On a workstation, the profile `local` replaces it with an H2 database in memory that is filled with sample data. | BBH infrastructure |
 | AI Lab Proxy and LLM | AI Lab turns a question and a system prompt into SQL. The GUI server calls the AI Lab endpoint; AI Lab calls the language model. | AI Lab |
 | Data services | One service per database. A data service receives SQL, runs it against its database and returns a data table. The KDB data service is in use; an Oracle data service is configured without a domain. | separate repositories |
 | IDF | SPARQL endpoint used for the Fund Accounting domain, which is answered from prepared queries. | BBH infrastructure |
 | BBH entitlements | The single sign-on supplies the identity of the user and the product permissions with the session. Users, their permissions and their roles are administered in AdminLite. | BBH infrastructure |
 
 The GUI server selects the data service by the domain of the question. The assignment is configuration (`api.backends.<name>.domains`), so a further database is added by registering its service and its domains, without a change to the flow described below.
+
+The GUI server does not depend on AI Lab, on the data services or on IDF to start. It calls them when a question needs them, and a service that is not running affects only those questions, see [Other paths](#other-paths). The status of every service is shown in the Admin panel and, for services that are not responding, in the GPM view.
 
 ## Request flow
 
@@ -192,11 +194,13 @@ A span that ends in a failure has no closing timestamp of its own. It is then me
 | Outcome | Where the path stops | What the user receives | GPM view |
 |---|---|---|---|
 | The request cannot be prepared | Step 3 | A general error message with the event ID as reference | Stage AIden GUI failed |
-| AI Lab is unavailable, times out or answers with an error | Step 7 | The reason by category: authorisation, rate limit, unavailable, time-out, server error, connection, or an answer without SQL | Stage AI Lab failed; steps 5 and 6 not known |
+| AI Lab is not responding: it cannot be reached, does not answer in time or answers with HTTP 408, 502, 503 or 504 | Step 7 | The message `AI Lab is not responding (<reason>).` | Stage AI Lab failed; steps 5 and 6 not known |
+| AI Lab answers with another error | Step 7 | The reason by category: authorisation, rate limit, server error, or an answer without SQL | Stage AI Lab failed; steps 5 and 6 not known |
 | The model rejects the question | Step 7 | The explanation that belongs to the rejection code: data modification, question out of scope or invalid date range | Stage AI Lab rejected |
 | The SQL fails the check | Step 8 | The reason and the SQL | Data backend failed at step 8; steps 9 to 12 not reached |
-| The data service or the database reports an error, is unavailable or does not answer in time | Step 12 | The error of the database or of the service, and the SQL | Data backend failed; steps 10 and 11 not known |
-| Domain served by IDF | No AI Lab call | The rows returned by the prepared SPARQL query, or a message that no information is available | Stages AIden GUI and IDF |
+| The data service is not responding: it cannot be reached, does not answer in time or answers with HTTP 502, 503 or 504 | Step 12 | The message `<name> service is not responding (<reason>).`, and the SQL | Data backend failed; steps 10 and 11 not known |
+| The data service or the database reports an error | Step 12 | The error of the database or of the service, and the SQL | Data backend failed; steps 10 and 11 not known |
+| Domain served by IDF | No AI Lab call | The rows returned by the prepared SPARQL query, a message that no information is available, or the message `IDF service is not responding (<reason>).` | Stages AIden GUI and IDF |
 | Domain without a data service | Step 3 | A message that no information is available | Stage AIden GUI rejected |
 
 In every case the path ends with steps 13 to 15: the message is stored in the audit database and returned to the browser. The AI Lab call and the data service call each time out after 120 seconds by default (`api.ai-lab.timeoutSeconds`, `api.data-service-timeout`).
@@ -208,6 +212,8 @@ The GPM tab lists the events of the audit log. **Show details** opens one event 
 - **Processing stages** summarise the event in up to three stages, AIden GUI, AI Lab and the data backend, each with its result and its time.
 - **Communication path** lists every step of the [request flow](#request-flow) in the order it travelled, drawn between the participants of the request. A bracket in the time column joins the steps that were measured together and carries their time. A time reported by the data service is shown next to its step.
 - **Details.** Pointing at a stage or at a step, or selecting it with the keyboard, shows what it received and returned: the prompt and the metadata of the request, the generated SQL, the statement run by the data service, the data table, the error and the trace ID. The stage that stopped the request is selected when the event is opened.
+
+The list itself shows the reason of every failed event, and a notice above it names the services that are not responding at that moment, each with the reason and the time of its last response. A production manager therefore sees that a service is not running without opening an event. The notice is served by `GET /api/gpm/services`, described in the [API reference](API.md), section 8.
 
 A step has one of five results:
 

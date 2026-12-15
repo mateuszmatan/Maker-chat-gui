@@ -26,7 +26,7 @@ describe('MetricsComponent', () => {
         p95BackendMs: 959,
         recentFailures: [{
             eventId: 72, lanId: 'A100001', requestTimestamp: '2026-12-11T14:49:50', promptStart: 'Volume by settlement desk',
-            domainId: 2, failed: true, durationMs: 46,
+            domainId: 2, failed: true, durationMs: 46, failure: 'KDB service is not responding (HTTP 503).',
         }],
     };
 

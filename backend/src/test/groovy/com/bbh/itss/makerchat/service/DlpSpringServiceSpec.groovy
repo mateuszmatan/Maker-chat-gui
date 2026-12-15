@@ -18,13 +18,23 @@ class DlpSpringServiceSpec extends Specification {
         result.contains("bloomberg evaluations")
     }
 
-    def "refreshSensitiveData - should return a correct collection of secured data"() {
+    def "loadSensitiveDataOnce - should ask the IDF service once and add the entry that is always sensitive"() {
         when:
-        def result = dlpSpringService.runOnStartup()
+        def result = dlpSpringService.loadSensitiveDataOnce()
 
         then:
-        1 * sqlProxyServiceMock.querySecureDataWithRetry() >> new HashSet<>()
-        result.contains("bloomberg evaluations")
+        1 * sqlProxyServiceMock.querySecureDataOnce() >> (["confidential source", null] as Set)
+        0 * sqlProxyServiceMock.querySecureDataWithRetry()
+        result == ["confidential source", "bloomberg evaluations"] as Set
+    }
+
+    def "sensitiveDataKnownWithoutIdf - should return the entry that is always sensitive without a call to the IDF service"() {
+        when:
+        def result = dlpSpringService.sensitiveDataKnownWithoutIdf()
+
+        then:
+        0 * sqlProxyServiceMock._
+        result == ["bloomberg evaluations"] as Set
     }
 
 }

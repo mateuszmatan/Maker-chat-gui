@@ -4,12 +4,15 @@ import com.bbh.itss.makerchat.dto.admin.AdminDtos.Access;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.EventDetails;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.EventRow;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.PageResult;
+import com.bbh.itss.makerchat.dto.admin.AdminDtos.ServiceStatus;
 import com.bbh.itss.makerchat.service.admin.AccessService;
 import com.bbh.itss.makerchat.service.admin.EventLogService;
 import com.bbh.itss.makerchat.service.admin.EventLogService.Filter;
+import com.bbh.itss.makerchat.service.admin.ServiceStatusService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.LocalDate;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.format.annotation.DateTimeFormat.ISO;
@@ -26,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class GpmController {
     private final EventLogService events;
     private final AccessService accessService;
+    private final ServiceStatusService services;
 
     @Operation(summary = "What the logged-in user may open: admin panel, GPM view")
     @GetMapping("/access")
@@ -55,5 +59,11 @@ public class GpmController {
     @GetMapping("/gpm/events/{eventId}")
     public EventDetails details(@PathVariable Long eventId) {
         return events.details(eventId);
+    }
+
+    @Operation(summary = "Status of the services the application calls and of the audit database, as in the admin panel")
+    @GetMapping("/gpm/services")
+    public List<ServiceStatus> services() {
+        return services.current();
     }
 }

@@ -5,7 +5,7 @@
 | **Document** | Frontend guide |
 | **Application** | `maker-chat-gui` (AIden), module `frontend` |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 12 December 2026 |
+| **Last updated** | 15 December 2026 |
 
 ## 1. Scope
 
@@ -21,7 +21,7 @@ The application has three areas, shown as tabs at the top of the page:
 |---|---|---|---|
 | Chat | `/chat` | Every user | Ask questions, read answers, browse earlier conversations |
 | GPM | `/gpm` | Users with access to the GPM view | Global Production Management: the event log and the details of every request |
-| Admin | `/admin` | Administrators | Prompt versions and metrics |
+| Admin | `/admin` | Administrators | Prompt versions, metrics and the status of the services |
 
 The tabs are independent views. GPM and Admin are loaded only when the user opens them. A user with access to the Chat only sees no tab bar. Which tabs a user sees follows from the permissions of the session, which are administered in AdminLite; the application has no user administration.
 
@@ -35,7 +35,7 @@ The tabs are independent views. GPM and Admin are loaded only when the user open
 | `src/app/result/` | Result table of an answer with sorting and the export menu |
 | `src/app/feedback/` | Rating of an answer |
 | `src/app/gpm/` | GPM view: event table, and under `event-details/` the dialog with the stage pipeline and the communication path |
-| `src/app/admin/` | Admin panel with the sections `prompts/` and `metrics/` |
+| `src/app/admin/` | Admin panel with the sections `prompts/`, `metrics/` and `services/` |
 | `src/app/services/` | Access to the REST API, one service per area |
 | `src/app/model/` | Types of the data exchanged with the API |
 | `src/app/pipes/`, `src/app/shared/` | Date and duration formatting, the dialog component |
@@ -48,6 +48,8 @@ The tabs are independent views. GPM and Admin are loaded only when the user open
 
 The user picks a domain and asks a question. The answer is shown as a result table, or as a message when no table could be produced. The generated SQL is shown with the answer, also when its execution failed. A result can be sorted by column and exported as CSV or Excel; the export always contains all rows. Every answer can be rated once. The panel on the side lists the earlier conversations of the user; opening one restores its questions and answers.
 
+When a service that the question needs is not running, the answer is the message of the application server that names the service, for example "KDB service is not responding (Connection refused).". The user interface shows it like every other message and needs no setting for this case.
+
 ### 4.2 GPM
 
 The event table lists the requests of all users with the date and time of execution, the LAN ID, the first 30 characters of the prompt, the domain, the result and the duration.
@@ -58,6 +60,8 @@ The event table lists the requests of all users with the date and time of execut
 | Sort | By a click on a column header: date and time, LAN ID, prompt, domain, duration. Sorting happens on the server, across all pages. |
 | Page | 25, 50 or 100 events per page |
 | Details | The button "Show details" opens the dialog of the event |
+| Reason of a failure | A failed event shows the message of its failure under the result "Failed", limited to 200 characters. A service that did not respond is therefore visible in the table. |
+| Services that are not responding | A notice above the filters names every service that is not responding at that moment, with the reason and the time of its last response. The status is read every time the event list is read. The notice is absent while all services respond. |
 
 The dialog of an event shows
 
@@ -73,6 +77,9 @@ Pointing at a stage or at a step shows what it received and returned. The emphas
 |---|---|
 | Prompts | The domains with their active version and data service. For the selected domain: all versions with status, text, author and date; "New version", "Edit", "Set as active" and "Delete". A version that requests have used is marked "Used by requests". It keeps its text and cannot be deleted; "Edit" opens its text and saves the changes as a new version, proposed as the active one when the edited version is active. A version that no request has used is edited in place. The active version cannot be deleted. |
 | Metrics | For a period: prompts, failed requests, failure percentage and the 95th percentile of the response time in total, per day, per user and per domain, the 95th percentile of AI Lab and of the data service, and the most recent failed requests. |
+| Services | One row for every data service, for IDF, for AI Lab, for the audit database and for the dictionary of sensitive terms. A row shows the status as a green dot with "Up and running" or a red dot with "Not responding", the name and the address of the service, the date and time of its last response, the response time and a detail such as the HTTP status or the reason of a failure. A line above the table states how many services are not responding. The table is read when the section opens, every 30 seconds while it is shown and with the button "Refresh". |
+
+A prompt version without a stored text is shown with the note that the prompt built into the application applies.
 
 ## 5. v6 component library
 
@@ -82,7 +89,7 @@ The application uses the BBH v6 packages wherever they offer a fitting component
 |---|---|---|---|
 | `v6-common-header` | `@v6/v6-business-components` | `tenant`, `hubName`, `userName` | Page frame |
 | `v6-common-footer` | `@v6/v6-business-components` | `tenant`, `footerLinkUrl`, `hostApp` | Page frame |
-| `v6-navigation` | `@v6/v6-navigation` | `pages` with `link`, `title` and `tooltip` | Tab bar Chat, GPM, Admin |
+| `v6-navigation` | `@v6/v6-navigation` | `pages` with `link` and `title`. No `tooltip` is set, so the tabs carry no help icon. | Tab bar Chat, GPM, Admin |
 | `v6-table-tabs` | `@v6/v6-navigation` | `tabsConfig`, `selectedTabIndex`, `selectionChanged` | Sections of the Admin panel |
 | `v6-details-summary` | `@v6/v6-details-summary` | `data` | Summary of an event, summary of the metrics |
 | `v6-pop-over` | `@v6/v6-other-components` | `buttonTemplateRef`, `contentTemplateRef`, `header`, `customFooter`, `disabled`, `removeContentWhenClosed` | Domain picker |
@@ -120,7 +127,7 @@ The look of the application follows the BBH brand: dark blue and slate for struc
 | `ChatHistoryService` | `GET /api/chat-history/all`, `GET /api/chat-history/meta-data/{groupId}` |
 | `ExportService` | `GET /api/export/csv/{eventId}`, `GET /api/export/xlsx/{eventId}` |
 | `FeedbackService` | `GET /api/feedback/reasons`, `POST /api/feedback` |
-| `GpmApiService` | `GET /api/gpm/events`, `GET /api/gpm/events/{eventId}` |
+| `GpmApiService` | `GET /api/gpm/events`, `GET /api/gpm/events/{eventId}`, `GET /api/gpm/services` |
 | `AdminApiService` | All operations under `/api/admin` |
 | `NotificationService` | Shows success and error notifications |
 

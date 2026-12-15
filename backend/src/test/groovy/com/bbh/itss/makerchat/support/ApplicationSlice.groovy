@@ -15,10 +15,12 @@ import com.bbh.itss.makerchat.controller.admin.AdminController
 import com.bbh.itss.makerchat.controller.admin.GpmController
 import com.bbh.itss.makerchat.controller.advice.AdminApiExceptionHandler
 import com.bbh.itss.makerchat.controller.advice.FeedbackExceptionHandler
+import com.bbh.itss.makerchat.dlp.token.TokenizationDictionaryRegistry
 import com.bbh.itss.makerchat.mapper.ChatGroupMapperImpl
 import com.bbh.itss.makerchat.service.ChatAuditService
 import com.bbh.itss.makerchat.service.ChatHistoryService
 import com.bbh.itss.makerchat.service.ChatRequestService
+import com.bbh.itss.makerchat.service.DlpSpringService
 import com.bbh.itss.makerchat.service.DomainService
 import com.bbh.itss.makerchat.service.ExportService
 import com.bbh.itss.makerchat.service.FeedbackIssueReasonService
@@ -29,11 +31,14 @@ import com.bbh.itss.makerchat.service.UserService
 import com.bbh.itss.makerchat.service.admin.AccessService
 import com.bbh.itss.makerchat.service.admin.EventLogService
 import com.bbh.itss.makerchat.service.admin.PromptAdminService
+import com.bbh.itss.makerchat.service.admin.ServiceStatusService
 import com.bbh.itss.makerchat.service.api.ai_lab.AIApiService
 import com.bbh.itss.makerchat.service.api.ai_lab.AIDomainFileService
 import com.bbh.itss.makerchat.service.api.ai_lab.AIService
+import com.bbh.itss.makerchat.service.api.idf.IDFSensitiveDataService
 import com.bbh.itss.makerchat.service.api.idf.IDFSparqlService
 import com.bbh.itss.makerchat.service.api.kdb.KDBSqlService
+import com.bbh.itss.makerchat.service.cron.RefreshDLPSecureDataJob
 import com.bbh.itss.makerchat.utils.PromptMock
 import com.bbh.ta.platform.auth2.wrapper.SecurityContextAccessor
 import com.bbh.ta.platform.monitoring.splunk.SplunkLogger
@@ -58,7 +63,8 @@ import spock.mock.DetachedMockFactory
         UserService, DomainService, UserDomainContextService, ChatRequestService, ChatAuditService,
         ChatHistoryService, ChatGroupMapperImpl, ResponseFeedbackService, FeedbackIssueReasonService, ExportService,
         AIService, AIApiService, AIDomainFileService, KDBSqlService, IDFSparqlService, PromptMock,
-        AccessService, PromptAdminService, EventLogService])
+        AccessService, PromptAdminService, EventLogService, ServiceStatusService,
+        DlpSpringService, IDFSensitiveDataService, RefreshDLPSecureDataJob])
 class ApplicationSlice {
 
     private final DetachedMockFactory standIns = new DetachedMockFactory()
@@ -76,6 +82,11 @@ class ApplicationSlice {
     @Bean
     SplunkLogger splunkLogger() {
         standIns.Stub(SplunkLogger)
+    }
+
+    @Bean
+    TokenizationDictionaryRegistry tokenizationDictionaryRegistry() {
+        standIns.Stub(TokenizationDictionaryRegistry)
     }
 
     @Bean

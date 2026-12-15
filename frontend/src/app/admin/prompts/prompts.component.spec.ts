@@ -208,6 +208,30 @@ describe('PromptsComponent', () => {
         expect(component.deletionCandidateId()).toBeUndefined();
     });
 
+    it('explains a version without stored text and starts its editing with an empty text', () => {
+        api.promptVersions.and.returnValue(of([version({id: 12, version: 3, prompt: null, active: true}), version({})]));
+        component.selectDomain(domains[0]);
+        fixture.detectChanges();
+        const rows = page.querySelectorAll('tbody tr');
+
+        expect(rows[0].querySelector('.prompts__built-in')?.textContent)
+            .toBe('No text is stored for this version. The prompt built into the application applies.');
+        expect(rows[0].querySelector('.prompts__expand')).toBeNull();
+        expect(rows[1].querySelector('.prompts__built-in')).toBeNull();
+        expect(rows[1].querySelector('.prompts__prompt')?.textContent).toBe('First prompt');
+
+        component.startEditing(component.versions()[0]);
+        fixture.detectChanges();
+
+        expect(component.editor()).toEqual({versionId: 12, prompt: '', activate: false});
+        expect(page.querySelector('.prompts__editor-footer')?.textContent).toContain('0 characters');
+
+        component.editor.set(undefined);
+        component.startNewVersion();
+
+        expect(component.editor()).toEqual({prompt: '', activate: false});
+    });
+
     it('expands and collapses the full prompt text', () => {
         component.toggleExpanded(fxVersions[1]);
         expect(component.expandedVersionId()).toBe(10);

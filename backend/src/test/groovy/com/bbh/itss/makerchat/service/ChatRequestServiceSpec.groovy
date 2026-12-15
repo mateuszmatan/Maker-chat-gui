@@ -31,8 +31,7 @@ class ChatRequestServiceSpec extends Specification {
     static final String SQL = "SELECT currency_pair FROM fx_trades WHERE trade_date >= DATE '2026-01-01'"
     static final String KDB_SQL = "select currency_pair from fx_trades where trade_date>=2026.01.01"
     static final String SPARQL = "SELECT ?fund ?nav WHERE { ?fund ?p ?nav }"
-    static final String AI_SERVICE_UNAVAILABLE = "Error occurred while generating the SQL query: " +
-            "The AI service is temporarily unavailable (HTTP 503). Please try again in a few minutes."
+    static final String AI_LAB_NOT_RESPONDING = "AI Lab is not responding (HTTP 503)."
     static final String GENERAL_ERROR_FOR_EVENT_41 =
             "Sorry, it looks like something went wrong during answer generation. (reference: Event ID 41)"
 
@@ -141,7 +140,7 @@ class ChatRequestServiceSpec extends Specification {
         response.dataTable().dataTableDetails().rows == []
     }
 
-    def "a failure of the AI service is shown with its reason and nothing is sent to the data service"() {
+    def "an AI Lab that does not respond is named in the answer and nothing is sent to the data service"() {
         given:
         def request = question("Which pairs traded in 2026?")
         ai.translatePromptToQuery(_, _, _) >> { throw AiLabException.fromHttpStatus(503, "maintenance") }
@@ -151,11 +150,11 @@ class ChatRequestServiceSpec extends Specification {
 
         then:
         0 * kdb._
-        1 * audit.recordChatAuditResult(41L, AI_SERVICE_UNAVAILABLE)
+        1 * audit.recordChatAuditResult(41L, AI_LAB_NOT_RESPONDING)
         2 * audit.recordChatAuditStages(event)
 
         and:
-        response.message() == AI_SERVICE_UNAVAILABLE
+        response.message() == AI_LAB_NOT_RESPONDING
         response.sql() == null
         response.dataTable() == null
     }
@@ -201,6 +200,19 @@ class ChatRequestServiceSpec extends Specification {
         0 * kdb._
     }
 
+    def "an AI Lab that answers with an error is reported as a failure of the SQL generation"() {
+        given:
+        def request = question("Which pairs traded in 2026?")
+        ai.translatePromptToQuery(_, _, _) >> { throw AiLabException.fromHttpStatus(401, "token expired") }
+
+        when:
+        def response = service.processChatRequest(request)
+
+        then:
+        0 * kdb._
+        response.message() == "Error occurred while generating the SQL query: The AI service rejected our credentials (HTTP 401). Please contact support."
+    }
+
     @Unroll
     def "a data service failure caused by #description keeps the generated SQL in the answer"() {
         given:
@@ -212,20 +224,21 @@ class ChatRequestServiceSpec extends Specification {
         def response = service.processChatRequest(request)
 
         then:
-        1 * audit.recordChatAuditResult(41L, "Error occurred during execution in KDB: " + detail)
+        1 * audit.recordChatAuditResult(41L, shown)
 
         and:
-        response.message() == "Error occurred during execution in KDB: " + detail
+        response.message() == shown
         response.sql() == SQL
         response.kdbSql() == statementRunByKdb
         response.dataTable() == null
 
         where:
-        description              | failure                                                             | detail                                                   | statementRunByKdb
-        "a rejected statement"   | new KdbQueryException(SQL, KDB_SQL, "type mismatch", 500)           | "type mismatch"                                          | KDB_SQL
-        "an unavailable service" | new ServiceUnavailableException("KDB service is temporarily unavailable (HTTP 503)") | "KDB service is temporarily unavailable (HTTP 503)" | null
-        "an unreachable service" | new WebClientRequestException(new ConnectException("Connection refused"), HttpMethod.POST, URI.create(DATA_SERVICE), HttpHeaders.EMPTY) | "KDB service could not be reached (Connection refused)" | null
-        "an unexpected error"    | new IllegalStateException("decoder failed")                         | "decoder failed"                                         | null
+        description              | failure                                                   | shown                                                             | statementRunByKdb
+        "a rejected statement"   | new KdbQueryException(SQL, KDB_SQL, "type mismatch", 500) | "Error occurred during execution in KDB: type mismatch"           | KDB_SQL
+        "an unavailable service" | new ServiceUnavailableException("HTTP 503: maintenance")  | "KDB service is not responding (HTTP 503: maintenance)."          | null
+        "a service without an answer in time" | new ServiceUnavailableException("no answer within 120 seconds") | "KDB service is not responding (no answer within 120 seconds)." | null
+        "an unreachable service" | new WebClientRequestException(new ConnectException("Connection refused"), HttpMethod.POST, URI.create(DATA_SERVICE), HttpHeaders.EMPTY) | "KDB service is not responding (Connection refused)." | null
+        "an unexpected error"    | new IllegalStateException("decoder failed")               | "Error occurred during execution in KDB: decoder failed"          | null
     }
 
     def "a data service that answers nothing is reported as a failure"() {
@@ -307,18 +320,18 @@ class ChatRequestServiceSpec extends Specification {
         1 * audit.recordChatAuditResult(41L, ChatResultCode.INVALID_QUERY.result)
     }
 
-    def "an unavailable IDF service is reported with its own message"() {
+    def "an IDF service that does not respond is named in the answer"() {
         given:
         def request = question("What is the NAV of fund A?", FUND_ACCOUNTING)
         exampleQueries.getPromptsPerCurrentEnv() >> ["What is the NAV of fund A?": SPARQL]
-        idf.querySparql(SPARQL) >> { throw new ServiceUnavailableException("IDF is restarting") }
+        idf.querySparql(SPARQL) >> { throw new ServiceUnavailableException("IDF service is not responding (HTTP 503: IDF is restarting).") }
 
         when:
         def response = service.processChatRequest(request)
 
         then:
-        response.message() == "IDF is restarting"
-        1 * audit.recordChatAuditResult(41L, "IDF is restarting")
+        response.message() == "IDF service is not responding (HTTP 503: IDF is restarting)."
+        1 * audit.recordChatAuditResult(41L, "IDF service is not responding (HTTP 503: IDF is restarting).")
     }
 
     @Unroll

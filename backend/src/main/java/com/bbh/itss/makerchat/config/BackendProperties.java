@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -20,6 +21,10 @@ public class BackendProperties {
         private String label;
         private String url;
         private List<Long> domains = new ArrayList<>();
+
+        public String serviceName() {
+            return Objects.toString(label, "Data") + " service";
+        }
     }
 
     public Optional<Backend> forDomain(Long domainId) {

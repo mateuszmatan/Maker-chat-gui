@@ -1,0 +1,70 @@
+<div class="app-toolbar">
+    <div>
+        <h2 class="app-section-title">Services</h2>
+        <p class="app-hint">Every service the application depends on is asked for an answer when this list is read. The list is refreshed every 30 seconds.</p>
+    </div>
+    <div class="services__refresh">
+        @if (checkedAt(); as checked) {
+            <span class="app-hint">Checked {{ checked | bbhDate: true }}</span>
+        }
+        <button type="button" class="btn btn-secondary" [disabled]="loading()" (click)="refresh()">Refresh</button>
+    </div>
+</div>
+
+@if (readFailure(); as failure) {
+    <div class="alert alert-danger" role="alert">{{ failure }}</div>
+}
+
+@if (services().length) {
+    <p class="services__summary" [class.services__summary--down]="notResponding() > 0" role="status">{{ summary() }}</p>
+}
+
+<div class="services__table">
+    @if (loading() && !services().length) {
+        <v6-loader [coverParent]="true"/>
+    }
+    <div class="table-responsive">
+        <table class="table app-table">
+            <thead>
+            <tr>
+                <th scope="col">Status</th>
+                <th scope="col">Service</th>
+                <th scope="col">Last response</th>
+                <th scope="col" class="app-table__number">Response time</th>
+                <th scope="col">Details</th>
+            </tr>
+            </thead>
+            <tbody>
+                @for (service of services(); track service.key) {
+                    <tr [class.services__row--down]="!service.up">
+                        <td class="app-table__nowrap">
+                            <span class="services__state" [class.services__state--up]="service.up" [class.services__state--down]="!service.up">
+                                <span class="services__dot" aria-hidden="true"></span>
+                                {{ service.up ? 'Up and running' : 'Not responding' }}
+                            </span>
+                        </td>
+                        <td>
+                            <span class="services__name">{{ service.name }}</span>
+                            @if (service.address) {
+                                <div class="app-hint services__address">{{ service.address }}</div>
+                            }
+                        </td>
+                        <td class="app-table__nowrap">
+                            @if (service.lastResponse) {
+                                {{ service.lastResponse | bbhDate: true }}
+                            } @else {
+                                <span class="app-hint">None since the application started</span>
+                            }
+                        </td>
+                        <td class="app-table__number">{{ service.responseMs | duration }}</td>
+                        <td class="services__detail">{{ service.detail }}</td>
+                    </tr>
+                } @empty {
+                    <tr>
+                        <td colspan="5" class="app-empty">{{ loading() ? 'Checking the services…' : 'No status is available.' }}</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

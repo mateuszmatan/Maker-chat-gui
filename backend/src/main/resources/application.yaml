@@ -55,7 +55,6 @@ apigee:
 ontology:
   files:
     fallbackDir: /tmp
-    # TODO replace domain,subdomain and version automatically with the DB value once DB is ready
     aiDomainOntology: aiden-domain-subdomain-ontology-version.json
 
 war:
@@ -81,3 +80,7 @@ access:
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
+
+logging:
+  level:
+    com.bbh.securityrequest.validatesession.SessionValidator: WARN
