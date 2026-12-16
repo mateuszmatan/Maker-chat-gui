@@ -1,10 +1,10 @@
 package com.bbh.itss.makerchat.service.admin
 
-import com.bbh.itss.makerchat.config.BackendProperties
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.Hop
 import com.bbh.itss.makerchat.dto.results.ChatResultCode
 import com.bbh.itss.makerchat.entity.Event
 import com.bbh.itss.makerchat.entity.chat.ChatGroup
+import com.bbh.itss.makerchat.entity.service.BackendServiceType
 import com.bbh.itss.makerchat.entity.user.UserProfile
 import com.bbh.itss.makerchat.service.admin.EventLogService.Filter
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -36,8 +36,13 @@ class EventLogServiceSpec extends Specification {
         ObjectMapper objectMapper() { new ObjectMapper() }
 
         @Bean
-        BackendProperties backendProperties() {
-            new BackendProperties(backends: [kdb: new BackendProperties.Backend(label: "KDB", domains: [2L])])
+        BackendServiceRegistry backendServiceRegistry() {
+            new BackendServiceRegistry(null, null, null) {
+                @Override
+                String labelFor(Long domainId, BackendServiceType type) {
+                    domainId == 2L && type == BackendServiceType.SQL ? "KDB" : null
+                }
+            }
         }
     }
 
@@ -306,6 +311,50 @@ class EventLogServiceSpec extends Specification {
         unknown.stages()[0].error() == ChatResultCode.UNKNOWN.result
         unknown.participants()*.key() == ["user", "browser", "server"]
         unknown.path()*.status()*.name() == ["SUCCESS", "SUCCESS", "REJECTED", "SUCCESS", "SUCCESS", "SUCCESS"]
+    }
+
+    def "details - the service that answered the event is named in the stages and the path instead of the services of the domain"() {
+        given:
+        def standbyId = saveFxEvent(requestToLLMTimestamp: today.plusSeconds(1), responseFromLLM: "SELECT x FROM y",
+                responseFromLLMTimestamp: today.plusSeconds(2), sqlExecutionTimestamp: today.plusSeconds(2), responseTimestamp: today.plusSeconds(7),
+                responseMessage: "KDB service is not responding (Connection refused). KDB service standby is not responding (Connection refused).",
+                backendServiceName: "KDB service standby")
+        def idfId = save(new Event(userId: em.merge(new UserProfile(userLanId: "C333", userName: "Cid", createdTimestamp: today)).userId,
+                chatGroup: em.merge(new ChatGroup(domainId: 3L, groupName: "prices", createdTimestamp: today)), requestTimestamp: today,
+                requestMessage: "Fund prices", responseFromLLM: "SELECT ?c", finalSparql: "SELECT ?c",
+                responseFromLLMTimestamp: today.plusNanos(50_000_000), responseTimestamp: today.plusSeconds(1),
+                responseMessage: '[{"c":"1"}]', backendServiceName: "IDF service standby"))
+
+        when:
+        def standby = service.details(standbyId)
+        def idf = service.details(idfId)
+
+        then:
+        standby.stages()*.name() == ["AIden GUI", "AI Lab", "KDB service standby"]
+        standby.participants().find { it.key() == "dataService" }.name() == "KDB service standby"
+        standby.stages()[2].error().startsWith("KDB service is not responding")
+
+        and:
+        idf.stages()*.name() == ["AIden GUI", "IDF service standby"]
+        idf.participants().find { it.key() == "idf" }.name() == "IDF service standby"
+    }
+
+    def "details - a question in a domain without a registered service fails at the lookup of a backend service"() {
+        given:
+        def id = save(new Event(userId: em.merge(new UserProfile(userLanId: "C444", userName: "Dee", createdTimestamp: today)).userId,
+                chatGroup: em.merge(new ChatGroup(domainId: 7L, groupName: "new domain", createdTimestamp: today)), requestTimestamp: today,
+                requestMessage: "Any question", responseTimestamp: today.plusNanos(5_000_000),
+                responseMessage: ChatResultCode.NO_BACKEND_SERVICE.result))
+
+        when:
+        def details = service.details(id)
+
+        then:
+        details.stages()*.name() == ["AIden GUI"]
+        details.stages()*.status()*.name() == ["FAILED"]
+        details.stages()[0].error() == ChatResultCode.NO_BACKEND_SERVICE.result
+        details.path()[2].label() == "Registers the event and looks for a backend service of the domain"
+        details.path()[2].status().name() == "FAILED"
     }
 
     def "details - a response that is not valid JSON is kept as raw text and an unknown event is 404"() {

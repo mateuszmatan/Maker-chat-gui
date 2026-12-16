@@ -77,7 +77,7 @@ final class EventPath {
                         new Participant(LLM, "LLM", null),
                         new Participant(DATA_SERVICE, Objects.toString(backend, "Data service"), backend == null ? null : "data service"),
                         new Participant(DATABASE, Objects.toString(backend, "Database"), backend == null ? null : "database"),
-                        new Participant(IDF, "IDF", "data service"))
+                        new Participant(IDF, Objects.toString(backend, "IDF"), "data service"))
                 .filter(participant -> path.stream().anyMatch(hop -> participant.key().equals(hop.from()) || participant.key().equals(hop.to())))
                 .toList();
     }
@@ -87,7 +87,7 @@ final class EventPath {
         Map<String, String> names = new LinkedHashMap<>();
         names.put(GUI_STAGE, "AIden GUI");
         names.put(AI_STAGE, "AI Lab");
-        names.put(BACKEND_STAGE, servedByIdf ? "IDF" : Objects.toString(backend, "Data service"));
+        names.put(BACKEND_STAGE, Objects.toString(backend, servedByIdf ? "IDF" : "Data service"));
         return names.entrySet().stream().filter(name -> path.stream().anyMatch(hop -> name.getKey().equals(hop.stage())))
                 .map(name -> stage(name.getKey(), name.getValue(), path.stream().filter(hop -> name.getKey().equals(hop.stage())).toList()))
                 .toList();
@@ -176,7 +176,10 @@ final class EventPath {
         StepStatus lookup = servedByIdf || succeeded ? SUCCESS
                 : ChatResultCode.UNKNOWN.getResult().equals(event.getResponseMessage()) ? REJECTED : FAILED;
 
-        measured(hop(GUI_STAGE, SERVER, SERVER, "Registers the event and looks up the prepared query").details(Map.of("metadata", metadata)),
+        boolean noBackendService = ChatResultCode.NO_BACKEND_SERVICE.getResult().equals(event.getResponseMessage());
+        String lookupLabel = noBackendService ? "Registers the event and looks for a backend service of the domain"
+                : "Registers the event and looks up the prepared query";
+        measured(hop(GUI_STAGE, SERVER, SERVER, lookupLabel).details(Map.of("metadata", metadata)),
                 lookup, null, event.getRequestTimestamp(), servedByIdf ? sentToIdf : null);
         if (servedByIdf) {
             int askedIdf = add(hop(BACKEND_STAGE, SERVER, IDF, "Sends the SPARQL query").at(sentToIdf)

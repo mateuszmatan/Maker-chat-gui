@@ -1,7 +1,15 @@
 import {HttpClient} from '@angular/common/http';
 import {inject, Injectable} from '@angular/core';
 import {Observable} from 'rxjs';
-import {DomainInfo, Metrics, PromptRequest, PromptVersion, ServiceStatus} from '../model/admin-model';
+import {
+    BackendService,
+    BackendServiceRequest,
+    DomainInfo,
+    Metrics,
+    PromptRequest,
+    PromptVersion,
+    ServiceStatus,
+} from '../model/admin-model';
 import {isoDate} from '../shared/format';
 
 const API = '/api/admin';
@@ -40,5 +48,21 @@ export class AdminApiService {
 
     services(): Observable<ServiceStatus[]> {
         return this.http.get<ServiceStatus[]>(`${API}/services`);
+    }
+
+    backendServices(): Observable<BackendService[]> {
+        return this.http.get<BackendService[]>(`${API}/backend-services`);
+    }
+
+    addBackendService(request: BackendServiceRequest): Observable<BackendService> {
+        return this.http.post<BackendService>(`${API}/backend-services`, request);
+    }
+
+    editBackendService(id: number, request: BackendServiceRequest): Observable<BackendService> {
+        return this.http.put<BackendService>(`${API}/backend-services/${id}`, request);
+    }
+
+    deleteBackendService(id: number): Observable<void> {
+        return this.http.delete<void>(`${API}/backend-services/${id}`);
     }
 }

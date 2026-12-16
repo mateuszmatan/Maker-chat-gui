@@ -1,6 +1,10 @@
 spring:
   config:
     import: optional:file:.env[.properties]
+  liquibase:
+    enabled: false
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+    analytics-enabled: false
 
 server:
   port: 8080
@@ -63,15 +67,9 @@ war:
 
 api:
   data-service-timeout: 120s
-  backends:
-    kdb:
-      label: KDB
-      url: ${api.kdb-service.baseUrl:http://localhost:8082}${api.kdb-service.endpoint.querySql:/api/kdb/query}
-      domains: [2]
-    oracle:
-      label: Oracle
-      url: ${api.oracle-service.baseUrl:http://maker-chat-service-oracle:80}${api.oracle-service.endpoint.querySql:/api/oracle/query}
-      domains: []
+  idf-service:
+    endpoint:
+      querySensitiveData: /api/query/sensitive
 
 access:
   admin-permission: admin

@@ -1,5 +1,6 @@
 package com.bbh.itss.makerchat.service.cron
 
+import com.bbh.itss.makerchat.service.exception.ServiceUnavailableException
 import com.bbh.itss.makerchat.dlp.token.TokenizationDictionaryRegistry
 import com.bbh.itss.makerchat.service.DlpSpringService
 import spock.lang.Specification
@@ -54,6 +55,22 @@ class RefreshDLPSecureDataJobSpec extends Specification {
         0 * tokenizationDictionaryRegistryMock._
         refreshDLPSecureDataJob.lastRefreshed == null
         refreshDLPSecureDataJob.lastFailure == "Connection refused"
+    }
+
+    def "a start-up load without an answering IDF service keeps the message that names the registered services"() {
+        given:
+        secureDataServiceMock.loadSensitiveDataOnce() >> { throw new ServiceUnavailableException(message) }
+
+        when:
+        refreshDLPSecureDataJob.loadOnce()
+
+        then:
+        refreshDLPSecureDataJob.lastRefreshed == null
+        refreshDLPSecureDataJob.lastFailure == message
+
+        where:
+        message << ["No IDF service is registered.",
+                    "IDF service is not responding (Connection refused). IDF service standby is not responding (HTTP 503)."]
     }
 
     def "the start-up load is repeated in the background until the IDF service answers and then stops"() {

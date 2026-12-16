@@ -22,19 +22,6 @@ management:
 api:
   fund-accounting:
     domainId: 1
-  kdb-service:
-    baseUrl: http://localhost:8082
-    endpoint:
-      querySql: /api/kdb/query
-  idf-service:
-    baseUrl: http://localhost:8081
-    endpoint:
-      querySparql: /api/query
-      querySensitiveData: /api/query/sensitive
-      getOntologyFiles: /api/ontology/files
-    retry:
-      maxRetries: 20
-      delayMS: 15000
   ai-lab:
     url: https://genai-execution-service-sy-shra-aiplatform-e.apps.ocpq.testbbh.com/api/v1/invoke-api
     token: 06c2395d3a5a31abadcb3b34d14ada9339aaa69ca1af88d13d7c7f25b4bed079

@@ -1,8 +1,8 @@
 package com.bbh.itss.makerchat.service.admin
 
-import com.bbh.itss.makerchat.config.BackendProperties
-import com.bbh.itss.makerchat.config.BackendProperties.Backend
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.ServiceStatus
+import com.bbh.itss.makerchat.entity.service.BackendService
+import com.bbh.itss.makerchat.entity.service.BackendServiceType
 import com.bbh.itss.makerchat.service.cron.RefreshDLPSecureDataJob
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.http.HttpStatus
@@ -32,9 +32,12 @@ class ServiceStatusServiceSpec extends Specification {
     List<ClientRequest> sentToServices = new CopyOnWriteArrayList<>()
     List<ClientRequest> sentToAiLab = new CopyOnWriteArrayList<>()
 
-    def backends = new BackendProperties(backends: [
-            kdb   : new Backend(label: "KDB", url: "http://kdb-service:8082/api/kdb/query", domains: [2L]),
-            oracle: new Backend(label: "Oracle", url: "http://oracle-service:8084/api/oracle/query", domains: [])])
+    def kdb = registered(1L, "KDB service", BackendServiceType.SQL, "http://kdb-service/api/kdb/query", "/actuator/health", 8082)
+    def idf = registered(2L, "IDF service", BackendServiceType.IDF, "http://idf-service/api/query", "/actuator/health", 8083)
+    List<BackendService> services = [kdb, idf]
+    def registry = Stub(BackendServiceRegistry) {
+        all() >> { services }
+    }
     def connection = Mock(Connection)
     def metaData = Mock(DatabaseMetaData)
     def dataSource = Mock(DataSource)
@@ -53,6 +56,11 @@ class ServiceStatusServiceSpec extends Specification {
         dictionary.getEntries() >> 3
     }
 
+    private static BackendService registered(Long id, String name, BackendServiceType type, String endpoint, String health, int port) {
+        new BackendService(serviceId: id, name: name, type: type, domainId: type == BackendServiceType.SQL ? 2L : 3L, endpointUrl: endpoint,
+                healthUrl: health, port: port)
+    }
+
     private static Mono<ClientResponse> answer(HttpStatus status) {
         Mono.just(ClientResponse.create(status).build())
     }
@@ -65,9 +73,8 @@ class ServiceStatusServiceSpec extends Specification {
     }
 
     private ServiceStatusService service(Duration reuse = Duration.ZERO, Duration timeout = Duration.ofSeconds(1)) {
-        def service = new ServiceStatusService(clientRecordingIn(sentToServices), clientRecordingIn(sentToAiLab), backends, dataSource,
+        def service = new ServiceStatusService(clientRecordingIn(sentToServices), clientRecordingIn(sentToAiLab), registry, dataSource,
                 dictionaryJob)
-        service.idfBaseUrl = "http://idf-service:8083"
         service.aiLabUrl = AI_LAB
         service.answerTimeout = timeout
         service.reuseOfACheck = reuse
@@ -78,14 +85,15 @@ class ServiceStatusServiceSpec extends Specification {
         status.find { it.name() == name }
     }
 
-    def "every data service with domains, the IDF service, AI Lab, the audit database and the DLP dictionary are checked"() {
+    def "every registered service, AI Lab, the audit database and the DLP dictionary are checked"() {
         when:
         def status = service().current()
 
         then:
-        status*.key() == ["backend:kdb", "idf", "ai-lab", "database", "dlp-dictionary"]
+        status*.key() == ["service:1", "service:2", "ai-lab", "database", "dlp-dictionary"]
         status*.name() == ["KDB service", "IDF service", "AI Lab", "Audit database", "DLP dictionary"]
         status*.address() == [KDB_HEALTH, IDF_HEALTH, AI_LAB, null, null]
+        status*.serviceId() == [1L, 2L, null, null, null]
         status*.up() == [true] * 5
         status*.detail() == ["HTTP 200", "HTTP 200", "HTTP 405", "Oracle 19.0", "3 entries"]
         status.take(4).every { it.lastResponse() == it.checkedAt() && it.responseMs() >= 0 }
@@ -199,24 +207,55 @@ class ServiceStatusServiceSpec extends Specification {
         sentToAiLab.size() == 2
     }
 
-    def "a data service without an address and an IDF service without an address are reported instead of asked"() {
+    def "a health endpoint with its own port is asked on that port"() {
         given:
-        backends.backends.kdb.url = " "
-        def service = service()
-        service.idfBaseUrl = null
+        services = [registered(1L, "KDB service", BackendServiceType.SQL, "http://kdb-service/api/kdb/query",
+                "http://kdb-service:9090/manage/health", 8082)]
+        answers["http://kdb-service:9090/manage/health"] = answer(HttpStatus.OK)
 
         when:
-        def status = service.current()
+        def kdb = named(service().current(), "KDB service")
 
         then:
-        status.take(2)*.up() == [false, false]
-        status.take(2)*.detail() == ["The address is not configured"] * 2
+        kdb.up()
+        kdb.address() == "http://kdb-service:9090/manage/health"
+    }
+
+    def "a service that is added, renamed or removed is reflected at once although the last check is still reused"() {
+        given:
+        def service = service(Duration.ofMinutes(1))
+        def standby = registered(3L, "KDB service standby", BackendServiceType.SQL, "http://kdb-service/api/kdb/query", "/actuator/health", 8082)
+
+        when:
+        def before = service.current()
+        services = [kdb, idf, standby]
+        def added = service.current()
+        services = [kdb, idf, registered(3L, "KDB service reserve", BackendServiceType.SQL, "http://kdb-service/api/kdb/query",
+                "/actuator/health", 8082)]
+        def renamed = service.current()
+        services = [idf]
+        def removed = service.current()
+
+        then:
+        before*.name().take(2) == ["KDB service", "IDF service"]
+        added*.name().take(3) == ["KDB service", "IDF service", "KDB service standby"]
+        renamed*.name().take(3) == ["KDB service", "IDF service", "KDB service reserve"]
+        removed*.name() == ["IDF service", "AI Lab", "Audit database", "DLP dictionary"]
+        service.current().is(removed)
+    }
+
+    def "without registered services AI Lab, the audit database and the DLP dictionary are still checked"() {
+        given:
+        services = []
+
+        expect:
+        service().current()*.name() == ["AI Lab", "Audit database", "DLP dictionary"]
         sentToServices.empty
     }
 
     def "an address that cannot be read is reported with the reason"() {
         given:
-        backends.backends.kdb.url = "http://kdb service/api/kdb/query"
+        services = [registered(1L, "KDB service", BackendServiceType.SQL, "http://kdb service/api/kdb/query", "/actuator/health", 8082)]
 
         when:
         def kdb = named(service().current(), "KDB service")
@@ -230,9 +269,8 @@ class ServiceStatusServiceSpec extends Specification {
     def "the audit database is reported as not responding when #description"() {
         given:
         def brokenSource = Mock(DataSource)
-        def service = new ServiceStatusService(clientRecordingIn(sentToServices), clientRecordingIn(sentToAiLab), backends, brokenSource,
+        def service = new ServiceStatusService(clientRecordingIn(sentToServices), clientRecordingIn(sentToAiLab), registry, brokenSource,
                 dictionaryJob)
-        service.idfBaseUrl = "http://idf-service:8083"
         service.aiLabUrl = AI_LAB
         service.reuseOfACheck = Duration.ZERO
         brokenSource.getConnection() >> { connect.call(connection) }
@@ -251,13 +289,12 @@ class ServiceStatusServiceSpec extends Specification {
         "the connection is not usable" | { Connection opened -> Stub(Connection) { isValid(_) >> false } }           | "The connection is not valid"
     }
 
-    def "the DLP dictionary is reported as missing with the reason until it is loaded from the IDF service"() {
+    def "the DLP dictionary is reported as missing with the reason until it is loaded from an IDF service"() {
         given:
         def notLoaded = Mock(RefreshDLPSecureDataJob)
-        notLoaded.getLastFailure() >>> [null, "Connection refused"]
+        notLoaded.getLastFailure() >>> [null, "No IDF service is registered."]
         def provider = Mock(ObjectProvider) { getIfAvailable() >> notLoaded }
-        def service = new ServiceStatusService(clientRecordingIn(sentToServices), clientRecordingIn(sentToAiLab), backends, dataSource, provider)
-        service.idfBaseUrl = "http://idf-service:8083"
+        def service = new ServiceStatusService(clientRecordingIn(sentToServices), clientRecordingIn(sentToAiLab), registry, dataSource, provider)
         service.aiLabUrl = AI_LAB
         service.reuseOfACheck = Duration.ZERO
 
@@ -267,34 +304,18 @@ class ServiceStatusServiceSpec extends Specification {
 
         then:
         !beforeTheFirstAttempt.up()
-        beforeTheFirstAttempt.detail() == "Not loaded from the IDF service yet"
+        beforeTheFirstAttempt.detail() == "Not loaded yet"
         beforeTheFirstAttempt.lastResponse() == null
-        afterAFailedAttempt.detail() == "Not loaded from the IDF service yet (Connection refused)"
+        afterAFailedAttempt.detail() == "Not loaded yet. No IDF service is registered."
     }
 
     def "an application without the DLP dictionary job has no row for the dictionary"() {
         given:
         def provider = Mock(ObjectProvider) { getIfAvailable() >> null }
-        def service = new ServiceStatusService(clientRecordingIn(sentToServices), clientRecordingIn(sentToAiLab), backends, dataSource, provider)
-        service.idfBaseUrl = "http://idf-service:8083"
+        def service = new ServiceStatusService(clientRecordingIn(sentToServices), clientRecordingIn(sentToAiLab), registry, dataSource, provider)
         service.aiLabUrl = AI_LAB
 
         expect:
         service.current()*.name() == ["KDB service", "IDF service", "AI Lab", "Audit database"]
-    }
-
-    @Unroll
-    def "the health address of #serviceAddress is #healthAddress"() {
-        expect:
-        ServiceStatusService.healthAddress(serviceAddress) == healthAddress
-
-        where:
-        serviceAddress                                 | healthAddress
-        "http://kdb-service:8082/api/kdb/query"        | "http://kdb-service:8082/actuator/health"
-        "http://idf-service:8083"                      | "http://idf-service:8083/actuator/health"
-        "https://reader:hidden@gateway/idf/api?x=1#top" | "https://gateway/actuator/health"
-        "http://kdb service/api"                       | "http://kdb service/api"
-        " "                                            | null
-        null                                           | null
     }
 }

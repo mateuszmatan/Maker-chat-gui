@@ -1,5 +1,8 @@
 package com.bbh.itss.makerchat.support
 
+import com.bbh.itss.makerchat.entity.service.BackendService
+import com.bbh.itss.makerchat.entity.service.BackendServiceType
+import com.bbh.itss.makerchat.repository.BackendServiceRepository
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
@@ -10,6 +13,7 @@ import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.event.ContextClosedEvent
 
 import java.nio.charset.StandardCharsets
+import java.time.LocalDateTime
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.CountDownLatch
@@ -21,10 +25,16 @@ class ExternalServices implements Closeable {
 
     static final String AI_LAB_PATH = '/ai-lab/workflows/run'
     static final String DATA_SERVICE_PATH = '/api/kdb/query'
+    static final String STANDBY_DATA_SERVICE_PATH = '/standby/api/kdb/query'
     static final String SPARQL_PATH = '/idf/sparql'
     static final String SENSITIVE_DATA_PATH = '/idf/sensitive-data'
     static final String HEALTH_PATH = '/actuator/health'
     static final String AI_LAB_TOKEN = 'issued-for-tests'
+    static final String KDB_SERVICE = 'KDB service'
+    static final String STANDBY_KDB_SERVICE = 'KDB service standby'
+    static final String IDF_SERVICE = 'IDF service'
+    static final long FOREIGN_EXCHANGE_DOMAIN = 2L
+    static final long FUND_ACCOUNTING_DOMAIN = 3L
 
     static final String VOLUME_SQL = "SELECT currency_pair, SUM(notional_usd) AS volume_usd FROM fx_trades" +
             " WHERE trade_date >= '2026-01-01' GROUP BY currency_pair"
@@ -71,10 +81,6 @@ class ExternalServices implements Closeable {
             TestPropertyValues.of(
                     "api.ai-lab.url=${services.baseUrl}${AI_LAB_PATH}",
                     "api.ai-lab.token=${AI_LAB_TOKEN}",
-                    "api.kdb-service.baseUrl=${services.baseUrl}",
-                    "api.kdb-service.endpoint.querySql=${DATA_SERVICE_PATH}",
-                    "api.idf-service.baseUrl=${services.baseUrl}",
-                    "api.idf-service.endpoint.querySparql=${SPARQL_PATH}",
                     "api.idf-service.endpoint.querySensitiveData=${SENSITIVE_DATA_PATH}",
                     'api.status-check-reuse=0s',
                     'api.status-check-timeout=2s',
@@ -92,6 +98,7 @@ class ExternalServices implements Closeable {
 
     final List<Call> aiLabCalls = new CopyOnWriteArrayList<>()
     final List<Call> dataServiceCalls = new CopyOnWriteArrayList<>()
+    final List<Call> standbyDataServiceCalls = new CopyOnWriteArrayList<>()
     final List<Call> sparqlCalls = new CopyOnWriteArrayList<>()
     final List<Call> sensitiveDataCalls = new CopyOnWriteArrayList<>()
     final List<Call> healthCalls = new CopyOnWriteArrayList<>()
@@ -113,6 +120,7 @@ class ExternalServices implements Closeable {
         }
         serve(AI_LAB_PATH, 'POST', aiLabCalls, this.&aiLabAnswer)
         serve(DATA_SERVICE_PATH, 'POST', dataServiceCalls, this.&dataServiceAnswer)
+        serve(STANDBY_DATA_SERVICE_PATH, 'POST', standbyDataServiceCalls, this.&dataServiceAnswer)
         serve(SPARQL_PATH, 'POST', sparqlCalls) { [200, JSON.writeValueAsString(FUND_PRICES)] }
         serve(SENSITIVE_DATA_PATH, 'GET', sensitiveDataCalls) { [200, JSON.writeValueAsString(SENSITIVE_SOURCES)] }
         serve(HEALTH_PATH, 'GET', healthCalls) { [healthStatus, JSON.writeValueAsString([status: healthStatus == 200 ? 'UP' : 'DOWN'])] }
@@ -123,8 +131,26 @@ class ExternalServices implements Closeable {
         "http://${server.address.hostString}:${server.address.port}"
     }
 
+    String getHost() {
+        server.address.hostString
+    }
+
+    int getPort() {
+        server.address.port
+    }
+
+    void register(BackendServiceRepository repository) {
+        repository.save(service(KDB_SERVICE, BackendServiceType.SQL, FOREIGN_EXCHANGE_DOMAIN, DATA_SERVICE_PATH))
+        repository.save(service(IDF_SERVICE, BackendServiceType.IDF, FUND_ACCOUNTING_DOMAIN, SPARQL_PATH))
+    }
+
+    BackendService service(String name, BackendServiceType type, long domainId, String path) {
+        new BackendService().setName(name).setType(type).setDomainId(domainId).setEndpointUrl("${baseUrl}${path}".toString())
+                .setHealthUrl(HEALTH_PATH).setPort(port).setCreatedBy('SYSTEM').setCreatedTimestamp(LocalDateTime.now())
+    }
+
     void reset() {
-        [aiLabCalls, dataServiceCalls, sparqlCalls, sensitiveDataCalls, healthCalls]*.clear()
+        [aiLabCalls, dataServiceCalls, standbyDataServiceCalls, sparqlCalls, sensitiveDataCalls, healthCalls]*.clear()
         silentPaths.clear()
         healthStatus = 200
         gatewayStatusOfTheDataService = null
@@ -136,7 +162,7 @@ class ExternalServices implements Closeable {
     }
 
     void stopAnswering(String... paths) {
-        silentPaths.addAll(paths ?: [AI_LAB_PATH, DATA_SERVICE_PATH, SPARQL_PATH, SENSITIVE_DATA_PATH, HEALTH_PATH])
+        silentPaths.addAll(paths ?: [AI_LAB_PATH, DATA_SERVICE_PATH, STANDBY_DATA_SERVICE_PATH, SPARQL_PATH, SENSITIVE_DATA_PATH, HEALTH_PATH])
     }
 
     CountDownLatch holdAiLabAnswer() {

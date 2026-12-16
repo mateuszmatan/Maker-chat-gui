@@ -2,9 +2,12 @@ package com.bbh.itss.makerchat.controller.admin
 
 import com.bbh.itss.makerchat.config.AccessConfig
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.Access
+import com.bbh.itss.makerchat.dto.admin.AdminDtos.BackendServiceRequest
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.PromptRequest
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.ServiceStatus
+import com.bbh.itss.makerchat.entity.service.BackendServiceType
 import com.bbh.itss.makerchat.service.admin.AccessService
+import com.bbh.itss.makerchat.service.admin.BackendServiceRegistry
 import com.bbh.itss.makerchat.service.admin.EventLogService
 import com.bbh.itss.makerchat.service.admin.PromptAdminService
 import com.bbh.itss.makerchat.service.admin.ServiceStatusService
@@ -25,7 +28,8 @@ class AdminControllerSpec extends Specification {
     def events = Mock(EventLogService)
     def accessService = Mock(AccessService)
     def services = Mock(ServiceStatusService)
-    def admin = new AdminController(prompts, events, services)
+    def registry = Mock(BackendServiceRegistry)
+    def admin = new AdminController(prompts, events, services, registry)
     def gpm = new GpmController(events, accessService, services)
 
     def "admin endpoints delegate to the services"() {
@@ -52,6 +56,23 @@ class AdminControllerSpec extends Specification {
         1 * events.metrics(day, day)
     }
 
+    def "the backend service endpoints delegate to the registry"() {
+        given:
+        def request = new BackendServiceRequest("KDB service", BackendServiceType.SQL, 2L, "http://kdb/api/kdb/query", "/actuator/health", 8082)
+
+        when:
+        admin.backendServices()
+        admin.addBackendService(request)
+        admin.editBackendService(5L, request)
+        admin.deleteBackendService(5L)
+
+        then:
+        1 * registry.list()
+        1 * registry.add(request)
+        1 * registry.edit(5L, request)
+        1 * registry.delete(5L)
+    }
+
     def "gpm endpoints delegate and cap the page size"() {
         when:
         gpm.access()
@@ -67,7 +88,7 @@ class AdminControllerSpec extends Specification {
     def "the admin panel and the GPM view read the same service status"() {
         given:
         def checked = LocalDateTime.of(2026, 12, 15, 10, 0)
-        def status = [new ServiceStatus("backend:kdb", "KDB service", "http://kdb/actuator/health", true, checked, checked, 12L, "HTTP 200")]
+        def status = [new ServiceStatus("service:1", "KDB service", "http://kdb/actuator/health", true, checked, checked, 12L, "HTTP 200", 1L)]
 
         when:
         def forAdministrators = admin.services()

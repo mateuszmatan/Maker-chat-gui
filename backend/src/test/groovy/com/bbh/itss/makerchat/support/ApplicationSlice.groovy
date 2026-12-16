@@ -1,7 +1,6 @@
 package com.bbh.itss.makerchat.support
 
 import com.bbh.itss.makerchat.config.AccessConfig
-import com.bbh.itss.makerchat.config.BackendProperties
 import com.bbh.itss.makerchat.config.WebClientConfig
 import com.bbh.itss.makerchat.config.WebConfig
 import com.bbh.itss.makerchat.config.db.DbProperties
@@ -28,7 +27,9 @@ import com.bbh.itss.makerchat.service.ResponseFeedbackService
 import com.bbh.itss.makerchat.service.SecurityService
 import com.bbh.itss.makerchat.service.UserDomainContextService
 import com.bbh.itss.makerchat.service.UserService
+import com.bbh.itss.makerchat.repository.BackendServiceRepository
 import com.bbh.itss.makerchat.service.admin.AccessService
+import com.bbh.itss.makerchat.service.admin.BackendServiceRegistry
 import com.bbh.itss.makerchat.service.admin.EventLogService
 import com.bbh.itss.makerchat.service.admin.PromptAdminService
 import com.bbh.itss.makerchat.service.admin.ServiceStatusService
@@ -44,6 +45,8 @@ import com.bbh.ta.platform.auth2.wrapper.SecurityContextAccessor
 import com.bbh.ta.platform.monitoring.splunk.SplunkLogger
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.beans.factory.ObjectFactory
+import org.springframework.boot.ApplicationArguments
+import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.autoconfigure.domain.EntityScan
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
@@ -59,11 +62,11 @@ import spock.mock.DetachedMockFactory
 @EntityScan(basePackages = 'com.bbh.itss.makerchat.entity')
 @Import([UserController, ChatController, ChatHistoryController, FeedbackController, ExcelExportController,
         AdminController, GpmController, AdminApiExceptionHandler, FeedbackExceptionHandler, AccessConfig, WebConfig, WebClientConfig,
-        BackendProperties, DbProperties, DbSchemaDiagnostics,
+        DbProperties, DbSchemaDiagnostics,
         UserService, DomainService, UserDomainContextService, ChatRequestService, ChatAuditService,
         ChatHistoryService, ChatGroupMapperImpl, ResponseFeedbackService, FeedbackIssueReasonService, ExportService,
         AIService, AIApiService, AIDomainFileService, KDBSqlService, IDFSparqlService, PromptMock,
-        AccessService, PromptAdminService, EventLogService, ServiceStatusService,
+        AccessService, PromptAdminService, EventLogService, ServiceStatusService, BackendServiceRegistry,
         DlpSpringService, IDFSensitiveDataService, RefreshDLPSecureDataJob])
 class ApplicationSlice {
 
@@ -92,5 +95,10 @@ class ApplicationSlice {
     @Bean
     WebClient aiLabWebClient() {
         WebClient.create()
+    }
+
+    @Bean
+    ApplicationRunner externalServicesRegistered(BackendServiceRepository repository, ExternalServices externalServices) {
+        { ApplicationArguments arguments -> externalServices.register(repository) } as ApplicationRunner
     }
 }

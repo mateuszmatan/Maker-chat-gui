@@ -107,7 +107,7 @@ class ApplicationSmokeSpec extends ApplicationSpecification {
 
         and:
         details.stages*.key == ['gui', 'ai', 'backend']
-        details.stages*.name == ['AIden GUI', 'AI Lab', 'KDB']
+        details.stages*.name == ['AIden GUI', 'AI Lab', 'KDB service']
         details.stages*.status.every { it == 'SUCCESS' }
         details.participants*.key == ['user', 'browser', 'server', 'aiProxy', 'llm', 'dataService', 'database']
         details.path*.step == (1..15).toList()
@@ -132,7 +132,7 @@ class ApplicationSmokeSpec extends ApplicationSpecification {
         published.active
         published.createdBy == ADMINISTRATOR
         domains.find { it.id == FOREIGN_EXCHANGE }.activeVersion == 2
-        domains.find { it.id == FOREIGN_EXCHANGE }.backend == 'KDB'
+        domains.find { it.id == FOREIGN_EXCHANGE }.backend == 'KDB service'
         versions*.version == [2, 1]
         versions*.active == [true, false]
 
@@ -215,7 +215,8 @@ class ApplicationSmokeSpec extends ApplicationSpecification {
                                                 '/api/gpm/services'])
         description.paths.keySet().findAll { it.startsWith('/api/admin') } ==
                 ['/api/admin/domains', '/api/admin/domains/{domainId}/prompts', '/api/admin/prompts/{id}',
-                 '/api/admin/prompts/{id}/active', '/api/admin/metrics', '/api/admin/services'] as Set
+                 '/api/admin/prompts/{id}/active', '/api/admin/metrics', '/api/admin/services', '/api/admin/backend-services',
+                 '/api/admin/backend-services/{id}'] as Set
         description.tags*.name.containsAll(['Admin panel', 'GPM view'])
     }
 

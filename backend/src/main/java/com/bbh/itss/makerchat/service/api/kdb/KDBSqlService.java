@@ -38,19 +38,9 @@ public class KDBSqlService {
     @Autowired
     private ObjectMapper objectMapper;
 
-    @Value("${api.kdb-service.baseUrl}")
-    private String baseUrl;
-
-    @Value("${api.kdb-service.endpoint.querySql}")
-    private String querySqlUri;
-
     @Value("${api.data-service-timeout:120s}")
     private Duration dataServiceTimeout;
 
-
-    public KdbResponse querySql(String sql) {
-        return querySql(baseUrl + querySqlUri, sql, null);
-    }
 
     public KdbResponse querySql(String url, String sql, String requestId) {
         splunkLogger.it(SplunkEntry.take(new LogData()

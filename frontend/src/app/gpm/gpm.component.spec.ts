@@ -32,8 +32,8 @@ describe('GpmComponent', () => {
         totalElements: 66,
     };
     const service = (overrides: Partial<ServiceStatus>): ServiceStatus => ({
-        key: 'backend:kdb', name: 'KDB service', address: 'http://kdb.example/actuator/health', up: true,
-        checkedAt: '2026-12-15T10:02:11', lastResponse: '2026-12-15T10:02:11', responseMs: 23, detail: 'HTTP 200', ...overrides,
+        key: 'service:1', name: 'KDB service', address: 'http://kdb.example/actuator/health', up: true,
+        checkedAt: '2026-12-15T10:02:11', lastResponse: '2026-12-15T10:02:11', responseMs: 23, detail: 'HTTP 200', serviceId: 1, ...overrides,
     });
     const notice = (): string[] => Array.from(page.querySelectorAll('.gpm__services li'))
         .map(entry => entry.textContent?.replace(/\s+/g, ' ').trim() ?? '');

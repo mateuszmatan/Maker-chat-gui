@@ -5,7 +5,7 @@
 | **Document** | Architecture and request flow |
 | **Application** | `maker-chat-gui` (AIden) |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 15 December 2026 |
+| **Last updated** | 16 December 2026 |
 
 This document describes the components of AIden, the path one question takes through them, and how the Global Production Management (GPM) view presents that path for a single event. It is written from the code of this repository and of the KDB data service. The diagrams are kept in this document as source in Mermaid notation, so that they are drawn from the source by any tool that supports the notation. The documentation contains no image files.
 
@@ -26,7 +26,7 @@ This document describes the components of AIden, the path one question takes thr
 flowchart LR
     users["Users<br/>business users, GPM, administrators"]
     browser["AIden GUI, browser<br/>Angular application<br/>tabs: Chat, GPM, Admin"]
-    server["AIden GUI, server<br/>Spring Boot application, REST API under /api<br/>chat flow, prompt versions, metrics, event log"]
+    server["AIden GUI, server<br/>Spring Boot application, REST API under /api<br/>chat flow, prompt versions, metrics, event log,<br/>registry of backend services"]
     audit[("Audit database<br/>Oracle, owned by the GUI server")]
     entitlements["BBH entitlements<br/>single sign-on, AdminLite<br/>users, permissions, roles"]
 
@@ -35,19 +35,19 @@ flowchart LR
         llm["LLM<br/>language model"]
     end
 
-    subgraph backends["Data backends, one service per database"]
+    subgraph backends["Backend services, registered in the Admin panel"]
         kdbService["KDB data service<br/>domain: Foreign Exchange"]
         kdb[("KDB")]
-        oracleService["Oracle data service<br/>configured, no domain yet"]
+        oracleService["Oracle data service<br/>not registered yet"]
         oracle[("Oracle")]
-        nextService["Next data service<br/>added by configuration"]
+        nextService["Next data service<br/>registered with Add service"]
         nextDatabase[("Its database")]
         idf["IDF<br/>domain: Fund Accounting<br/>prepared SPARQL queries, no LLM"]
     end
 
     users -- HTTPS --> browser
     browser -- "REST /api/**" --> server
-    server -- "events, prompt versions" --> audit
+    server -- "events, prompt versions, backend services" --> audit
     server -- permissions --> entitlements
     server -- "question + active system prompt" --> proxy
     proxy -- prompt --> llm
@@ -65,25 +65,25 @@ flowchart LR
     class oracleService,oracle,nextService,nextDatabase planned
 ```
 
-The two components with the bold outline are built from this repository. A dashed outline marks a data service, with its database, that is not in use yet.
+The two components with the bold outline are built from this repository. A dashed outline marks a data service, with its database, that is not registered yet.
 
 | Component | Responsibility | Location |
 |---|---|---|
 | AIden GUI, browser | Angular application with the Chat, GPM and Admin tabs. It sends one request per question and shows the answer. | `frontend/` |
 | AIden GUI, server | Spring Boot application packaged as a WAR. It serves the Angular application and the REST API under `/api`, runs the chat flow, owns prompt versions, metrics and the event log, and reports the status of the services it calls. | `backend/` |
-| Audit database | Oracle schema owned by the GUI server. It holds the event log, the prompt versions per domain, the active version per domain, the user profiles and the role mapping. On a workstation, the profile `local` replaces it with an H2 database in memory that is filled with sample data. | BBH infrastructure |
+| Audit database | Oracle schema owned by the GUI server. It holds the event log, the prompt versions per domain, the active version per domain, the registered backend services, the user profiles and the role mapping. Its structure is described by a Liquibase changelog. On a workstation, the profile `local` replaces it with an H2 database in memory that is filled with sample data. | BBH infrastructure |
 | AI Lab Proxy and LLM | AI Lab turns a question and a system prompt into SQL. The GUI server calls the AI Lab endpoint; AI Lab calls the language model. | AI Lab |
-| Data services | One service per database. A data service receives SQL, runs it against its database and returns a data table. The KDB data service is in use; an Oracle data service is configured without a domain. | separate repositories |
-| IDF | SPARQL endpoint used for the Fund Accounting domain, which is answered from prepared queries. | BBH infrastructure |
+| Data services | One service per database, registered in the Admin panel as a SQL data service of one or more domains. A data service receives SQL, runs it against its database and returns a data table. The KDB data service is in use. | separate repositories |
+| IDF | SPARQL endpoint, registered in the Admin panel as an IDF service. It answers the prepared queries of the Fund Accounting domain and provides the dictionary of sensitive terms. | BBH infrastructure |
 | BBH entitlements | The single sign-on supplies the identity of the user and the product permissions with the session. Users, their permissions and their roles are administered in AdminLite. | BBH infrastructure |
 
-The GUI server selects the data service by the domain of the question. The assignment is configuration (`api.backends.<name>.domains`), so a further database is added by registering its service and its domains, without a change to the flow described below.
+The GUI server selects the backend service by the domain of the question. Administrators register the services in the Admin panel with **Add service**: name, type, domain, REST endpoint address, health endpoint address and port. The registry is kept in the audit database, so a further database is connected without a change of the configuration, a restart or a change to the flow described below. Several services can serve one domain; they are asked in the order in which they were registered, and the next one is asked when a service does not respond.
 
-The GUI server does not depend on AI Lab, on the data services or on IDF to start. It calls them when a question needs them, and a service that is not running affects only those questions, see [Other paths](#other-paths). The status of every service is shown in the Admin panel and, for services that are not responding, in the GPM view.
+The GUI server does not depend on AI Lab or on the backend services to start. It calls them when a question needs them, and a service that is not running affects only those questions, see [Other paths](#other-paths). The status of every service is shown in the Admin panel and, for services that are not responding, in the GPM view.
 
 ## Request flow
 
-The diagram shows a question of a domain that is served by a data service, from the business user to the answer on the screen.
+The diagram shows a question of a domain that is served by a SQL data service, from the business user to the answer on the screen.
 
 ```mermaid
 sequenceDiagram
@@ -99,7 +99,7 @@ sequenceDiagram
         participant LLM
     end
     box Data backend
-        participant Service as Data service<br/>one per database
+        participant Service as Data service<br/>registered for the domain
         participant Database as Database<br/>KDB today
     end
 
@@ -140,7 +140,7 @@ A solid arrow is a request and a dashed arrow is a response. A name in capitals 
 | 6 | LLM | AI Lab Proxy | The model answers with SQL or with a rejection code. |
 | 7 | AI Lab Proxy | GUI, server | AI Lab returns the answer of the model. |
 | 8 | GUI, server | Audit database | The server stores the answer of the model, records `RESPONSE_FROM_LLM_TIMESTAMP` and checks the SQL before execution: a `SELECT` statement, no data-modifying keyword, no unresolved placeholder, no construct the database does not support. |
-| 9 | GUI, server | Data service | The server sends the SQL as plain text with the request ID in the `X-Request-Id` header. |
+| 9 | GUI, server | Data service | The server sends the SQL as plain text with the request ID in the `X-Request-Id` header to the first data service registered for the domain. When that service does not respond, steps 9 to 12 are repeated with the next one, and the event records the name of the service that answered. |
 | 10 | Data service | Database | The data service translates the SQL into a statement of the database and runs it. |
 | 11 | Database | Data service | The database returns the rows. |
 | 12 | Data service | GUI, server | The data service returns the data table, the executed statements, its own duration (`durationMs`), the row count and the trace ID, which equals the request ID. |
@@ -158,7 +158,7 @@ The flow is often summarised as: business user, GUI, AI Lab Proxy, LLM, GUI, bac
 | The answer of the LLM returns to the GUI before the backend is called. | It returns to the GUI server, not to the browser. The user sees the SQL only together with the final answer. |
 | The GUI calls the AI Lab Proxy, which calls the LLM. | The GUI server makes one call to AI Lab. The call from the proxy to the model is internal to AI Lab; the GUI server cannot observe or time it separately. |
 | The backend is called with the SQL. | Before the call the GUI server checks the SQL. SQL that fails the check is not sent, and the user receives the reason together with the SQL. |
-| The backend is the KDB service. | The data service is chosen by the domain of the question. Domains without a data service do not use AI Lab at all: Fund Accounting is answered from a prepared SPARQL query through IDF, and any other domain receives a message that no information is available. |
+| The backend is the KDB service. | The backend service is chosen by the domain of the question from the services registered in the Admin panel. Domains without a SQL data service do not use AI Lab at all: a domain with an IDF service, such as Fund Accounting, is answered from a prepared SPARQL query, and a domain without any registered service receives a message that no backend service is registered. |
 | Not mentioned. | Every request is recorded in the audit database at steps 3, 8 and 13. These records are the source of the GPM view and of the metrics in the Admin panel. |
 | Not mentioned. | The system prompt sent to AI Lab is the active prompt version of the domain, maintained in the Admin panel. Its number is stored with the event, and a version that an event refers to can no longer be changed or deleted. |
 
@@ -198,10 +198,10 @@ A span that ends in a failure has no closing timestamp of its own. It is then me
 | AI Lab answers with another error | Step 7 | The reason by category: authorisation, rate limit, server error, or an answer without SQL | Stage AI Lab failed; steps 5 and 6 not known |
 | The model rejects the question | Step 7 | The explanation that belongs to the rejection code: data modification, question out of scope or invalid date range | Stage AI Lab rejected |
 | The SQL fails the check | Step 8 | The reason and the SQL | Data backend failed at step 8; steps 9 to 12 not reached |
-| The data service is not responding: it cannot be reached, does not answer in time or answers with HTTP 502, 503 or 504 | Step 12 | The message `<name> service is not responding (<reason>).`, and the SQL | Data backend failed; steps 10 and 11 not known |
-| The data service or the database reports an error | Step 12 | The error of the database or of the service, and the SQL | Data backend failed; steps 10 and 11 not known |
-| Domain served by IDF | No AI Lab call | The rows returned by the prepared SPARQL query, a message that no information is available, or the message `IDF service is not responding (<reason>).` | Stages AIden GUI and IDF |
-| Domain without a data service | Step 3 | A message that no information is available | Stage AIden GUI rejected |
+| No data service of the domain responds: each cannot be reached, does not answer in time or answers with HTTP 502, 503 or 504 | Step 12 | The message `<name> is not responding (<reason>).` for every data service of the domain, and the SQL | Data backend, named after the last service asked, failed; steps 10 and 11 not known |
+| A data service or its database reports an error | Step 12 | The error of the database or of the service, and the SQL. The next service is not asked. | Data backend failed; steps 10 and 11 not known |
+| Domain served by IDF | No AI Lab call | The rows returned by the prepared SPARQL query, a message that no information is available, or the message `<name> is not responding (<reason>).` for every IDF service of the domain | Stages AIden GUI and the IDF service |
+| Domain without a registered service | Step 3 | The message `No backend service is registered for this domain. An administrator can add one in the Admin panel under Services.` | Stage AIden GUI failed at the lookup of a backend service |
 
 In every case the path ends with steps 13 to 15: the message is stored in the audit database and returned to the browser. The AI Lab call and the data service call each time out after 120 seconds by default (`api.ai-lab.timeoutSeconds`, `api.data-service-timeout`).
 
@@ -209,7 +209,7 @@ In every case the path ends with steps 13 to 15: the message is stored in the au
 
 The GPM tab lists the events of the audit log. **Show details** opens one event with its processing stages and its communication path.
 
-- **Processing stages** summarise the event in up to three stages, AIden GUI, AI Lab and the data backend, each with its result and its time.
+- **Processing stages** summarise the event in up to three stages, AIden GUI, AI Lab and the data backend, which carries the name of the backend service that answered or was asked last, each with its result and its time.
 - **Communication path** lists every step of the [request flow](#request-flow) in the order it travelled, drawn between the participants of the request. A bracket in the time column joins the steps that were measured together and carries their time. A time reported by the data service is shown next to its step.
 - **Details.** Pointing at a stage or at a step, or selecting it with the keyboard, shows what it received and returned: the prompt and the metadata of the request, the generated SQL, the statement run by the data service, the data table, the error and the trace ID. The stage that stopped the request is selected when the event is opened.
 

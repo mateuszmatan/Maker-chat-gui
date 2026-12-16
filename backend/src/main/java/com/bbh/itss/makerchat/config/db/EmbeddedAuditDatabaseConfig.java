@@ -8,13 +8,16 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.ZoneId;
 import javax.sql.DataSource;
+import liquibase.integration.spring.SpringLiquibase;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
+import org.springframework.boot.sql.init.dependency.DatabaseInitializationDependencyConfigurer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.DependsOn;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.support.EncodedResource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -25,7 +28,9 @@ import org.springframework.jdbc.datasource.init.ScriptUtils;
 @Configuration
 @RequiredArgsConstructor
 @ConditionalOnExpression(DbProperties.EMBEDDED)
+@Import(DatabaseInitializationDependencyConfigurer.class)
 public class EmbeddedAuditDatabaseConfig {
+    static final String CHANGELOG = "classpath:db/changelog/db.changelog-master.yaml";
     static final String SAMPLE_DATA = "db/sample-data.sql";
     static final String SAMPLE_USER = "LOCAL01";
 
@@ -37,11 +42,20 @@ public class EmbeddedAuditDatabaseConfig {
     @Bean
     public DataSource dataSource() {
         log.info("[DB-CONFIG] building the embedded audit database: url={}, timeZone={}. "
-                + "The schema is created from the entities and filled from {} at every start.",
+                + "The schema is created by the Liquibase changelog and filled from {} at every start.",
                 props.getUrl(), props.getTimeZone(), SAMPLE_DATA);
         DriverManagerDataSource dataSource = new DriverManagerDataSource(props.getUrl(), props.getUsername(), "");
         dataSource.setDriverClassName(props.getDriverClassName());
         return dataSource;
+    }
+
+    @Bean
+    public SpringLiquibase liquibase(DataSource dataSource) {
+        SpringLiquibase liquibase = new SpringLiquibase();
+        liquibase.setDataSource(dataSource);
+        liquibase.setChangeLog(CHANGELOG);
+        liquibase.setAnalyticsEnabled(false);
+        return liquibase;
     }
 
     @Bean

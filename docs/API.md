@@ -5,7 +5,7 @@
 | **Document** | API reference |
 | **Application** | `maker-chat-gui` (AIden) |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 15 December 2026 |
+| **Last updated** | 16 December 2026 |
 
 ## 1. Overview
 
@@ -18,7 +18,7 @@ The application server of AIden offers one REST API under `/api`. The Angular ap
 | Authentication | Session of the BBH single sign-on. Every request requires an authenticated session. |
 | Authorisation | By permission of the user, see section 2.2 |
 | Format | JSON (`application/json`), unless stated otherwise |
-| Machine-readable description | OpenAPI 3.1, see section 9 |
+| Machine-readable description | OpenAPI 3.1, see section 10 |
 
 ### 1.1 Operations
 
@@ -34,7 +34,7 @@ The application server of AIden offers one REST API under `/api`. The Angular ap
 | `GET` | `/api/export/xlsx/{eventId}` | Result of an event as Excel workbook | Every user |
 | `GET` | `/api/feedback/reasons` | Reasons for negative feedback | Every user |
 | `POST` | `/api/feedback` | Rate an answer | Every user |
-| `GET` | `/api/admin/domains` | Domains with active prompt version and data service | Administrator |
+| `GET` | `/api/admin/domains` | Domains with active prompt version and backend services | Administrator |
 | `GET` | `/api/admin/domains/{domainId}/prompts` | Prompt versions of a domain | Administrator |
 | `POST` | `/api/admin/domains/{domainId}/prompts` | Add a prompt as a new version | Administrator |
 | `PUT` | `/api/admin/prompts/{id}` | Edit a prompt version | Administrator |
@@ -42,6 +42,10 @@ The application server of AIden offers one REST API under `/api`. The Angular ap
 | `DELETE` | `/api/admin/prompts/{id}` | Delete a version that is not active | Administrator |
 | `GET` | `/api/admin/metrics` | Usage metrics | Administrator |
 | `GET` | `/api/admin/services` | Status of the services | Administrator |
+| `GET` | `/api/admin/backend-services` | Registered backend services | Administrator |
+| `POST` | `/api/admin/backend-services` | Register a backend service | Administrator |
+| `PUT` | `/api/admin/backend-services/{id}` | Change a backend service | Administrator |
+| `DELETE` | `/api/admin/backend-services/{id}` | Remove a backend service | Administrator |
 | `GET` | `/api/gpm/events` | Event list | GPM |
 | `GET` | `/api/gpm/events/{eventId}` | Stages and communication path of an event | GPM |
 | `GET` | `/api/gpm/services` | Status of the services | GPM |
@@ -216,13 +220,14 @@ Answer when the data service is not running:
 | AI Lab is not responding | `AI Lab is not responding (<reason>).` | `null` |
 | AI Lab answers with an error | `Error occurred while generating the SQL query: <reason>` | `null` |
 | The SQL fails the check before execution | `The generated SQL was not sent to KDB. <reason>` | set |
-| The data service is not responding | `<name> service is not responding (<reason>).`, with the label of the data service as `<name>` | set |
-| The data service or the database reports an error | `Error occurred during execution in KDB: <reason>` | set |
-| IDF is not responding | `IDF service is not responding (<reason>).` | `null` |
-| No information for the domain or the question | `Sorry, I don’t have any information on that topic right now.` | `null` |
+| No data service of the domain responds | `<name> is not responding (<reason>).` for every data service of the domain, in the order in which they were asked, with the registered name as `<name>` | set |
+| A data service or its database reports an error | `Error occurred during execution in KDB: <reason>` | set |
+| No IDF service of the domain responds | `<name> is not responding (<reason>).` for every IDF service of the domain | `null` |
+| No backend service is registered for the domain | `No backend service is registered for this domain. An administrator can add one in the Admin panel under Services.` | `null` |
+| No information for the question | `Sorry, I don’t have any information on that topic right now.` | `null` |
 | The request cannot be prepared | `Sorry, it looks like something went wrong during answer generation. (reference: Event ID <id>)` | `null` |
 
-A service is not responding when it cannot be reached, does not answer within its time limit or answers with HTTP 502, 503 or 504. The reason names the cause, for example `Connection refused`, `Unknown host`, `no answer within 120 seconds` or `HTTP 503`. The same message is stored with the event and returned by the event list of section 7.1 as `failure`.
+A service is not responding when it cannot be reached, does not answer within its time limit or answers with HTTP 502, 503 or 504. The next registered service of the same type and domain is then asked, see section 9. The reason names the cause, for example `Connection refused`, `Unknown host`, `no answer within 120 seconds` or `HTTP 503`. The same message is stored with the event and returned by the event list of section 7.1 as `failure`.
 
 | Status | Meaning |
 |---|---|
@@ -305,7 +310,7 @@ A domain has any number of prompt versions and exactly one active version. Every
 | `id` | Identifier of the domain |
 | `name` | Display name |
 | `activeVersion` | Number of the active prompt version |
-| `backend` | Name of the data service of the domain, `null` when the domain has none |
+| `backend` | Names of the backend services registered for the domain, separated by commas in the order in which they are asked; `null` when the domain has none |
 
 `PromptVersion`
 
@@ -483,7 +488,7 @@ Returns one event with its processing stages and its communication path. The pat
 | Field | Description |
 |---|---|
 | `key` | `gui`, `ai` or `backend` |
-| `name` | Display name: `AIden GUI`, `AI Lab`, and for the third stage the name of the data service of the domain or `IDF` |
+| `name` | Display name: `AIden GUI`, `AI Lab`, and for the third stage the name of the backend service that answered the question or was asked last. Events recorded before the service registry show the names of the data services of the domain, or `IDF`. |
 | `status` | Result of the stage: `FAILED` or `REJECTED` when one of its steps ended so, `SKIPPED` when none of its steps was reached, `SUCCESS` otherwise |
 | `startedAt` | Earliest time recorded for a step of the stage |
 | `durationMs` | Sum of the times measured by the application server for the steps of the stage |
@@ -495,7 +500,7 @@ Returns one event with its processing stages and its communication path. The pat
 | Field | Description |
 |---|---|
 | `key` | `user`, `browser`, `server`, `aiProxy`, `llm`, `dataService`, `database` or `idf` |
-| `name` | Display name |
+| `name` | Display name. For `dataService`, `database` and `idf`: the name of the backend service, as for the third stage. |
 | `role` | Role of the component where two share a name, for example `browser` and `server` |
 
 `Hop`, one step of the path
@@ -566,7 +571,7 @@ An unknown event is answered with HTTP 404 and the detail `Event <id> not found`
 
 `GET /api/admin/services` and `GET /api/gpm/services`
 
-Both operations return the same list: one `ServiceStatus` for every data service that serves a domain, for IDF, for AI Lab, for the audit database and for the dictionary of sensitive terms, in this order. The first operation serves the section Services of the Admin panel, the second the notice of the GPM view; they differ only in the permission they require.
+Both operations return the same list: one `ServiceStatus` for every registered backend service, in the order of section 9.2, then one each for AI Lab, the audit database and the dictionary of sensitive terms. The first operation serves the section Services of the Admin panel, the second the notice of the GPM view; they differ only in the permission they require.
 
 The services are asked when the list is requested. A result is reused for five seconds, so frequent requests do not multiply the calls to the services. A service is up when it answers with an HTTP status below 500 within five seconds. Both values are configurable, see the [installation and deployment guide](SETUP.md), section 8.1.
 
@@ -574,36 +579,39 @@ The services are asked when the list is requested. A result is reused for five s
 
 | Field | Description |
 |---|---|
-| `key` | Stable identifier of the row: `backend:<name>` for a data service, `idf`, `ai-lab`, `database` or `dlp-dictionary` |
-| `name` | Display name, for example `KDB service`, `IDF service`, `AI Lab`, `Audit database`, `DLP dictionary` |
-| `address` | Address that was asked, `null` for the audit database and for the dictionary |
+| `key` | Stable identifier of the row: `service:<id>` for a backend service, `ai-lab`, `database` or `dlp-dictionary` |
+| `name` | Display name: the registered name of a backend service, `AI Lab`, `Audit database` or `DLP dictionary` |
+| `address` | Address that was asked: the health endpoint of a backend service, the address of AI Lab; `null` for the audit database and for the dictionary |
 | `up` | `true` when the service answered the check |
 | `checkedAt` | Time of the check |
 | `lastResponse` | Time of the last check the service answered since the application server started, `null` when it has not answered yet. For the dictionary: the time it was last loaded. |
 | `responseMs` | Time the answer took in milliseconds, `null` when the service did not answer and for the dictionary |
 | `detail` | For a service that answered: the HTTP status, the product and version of the database, or the number of entries of the dictionary. Otherwise the reason, for example `Connection refused`, `No answer within 5 seconds` or `HTTP 503`. |
+| `serviceId` | Identifier of the backend service of section 9, `null` for the other rows |
 
 ```json
 [
   {
-    "key": "backend:kdb",
+    "key": "service:1",
     "name": "KDB service",
-    "address": "http://<host>/actuator/health",
+    "address": "http://<host>:8082/actuator/health",
     "up": true,
     "checkedAt": "2026-12-15T10:42:07.118204",
     "lastResponse": "2026-12-15T10:42:07.118204",
     "responseMs": 12,
-    "detail": "HTTP 200"
+    "detail": "HTTP 200",
+    "serviceId": 1
   },
   {
-    "key": "idf",
+    "key": "service:3",
     "name": "IDF service",
-    "address": "http://<host>/actuator/health",
+    "address": "http://<host>:8089/actuator/health",
     "up": false,
     "checkedAt": "2026-12-15T10:42:07.121530",
     "lastResponse": "2026-12-15T09:15:41.002817",
     "responseMs": null,
-    "detail": "Connection refused"
+    "detail": "Connection refused",
+    "serviceId": 3
   },
   {
     "key": "database",
@@ -613,18 +621,92 @@ The services are asked when the list is requested. A result is reused for five s
     "checkedAt": "2026-12-15T10:42:07.109915",
     "lastResponse": "2026-12-15T10:42:07.109915",
     "responseMs": 3,
-    "detail": "H2 2.4"
+    "detail": "H2 2.4",
+    "serviceId": null
   }
 ]
 ```
 
 The example shows three rows of a run with the profile `local` while IDF is not running. The operations answer with HTTP 200 also when a service is not responding: the failure is reported in the row of the service and not as an error of the operation.
 
-## 9. OpenAPI
+## 9. Admin panel: backend services
+
+The backend services answer the questions of the domains. They are registered at run time and stored in the audit database; the configuration files hold no addresses of backend services. Rules for the fields and the order in which several services of a domain are asked are described in the [installation and deployment guide](SETUP.md), section 4.3.
+
+### 9.1 Types
+
+`BackendServiceRequest`
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes, not blank, at most 100 characters | Unique name. Leading and trailing spaces are removed; names are compared without regard to case. |
+| `type` | string | yes | `SQL` for a data service that runs generated SQL, `IDF` for an IDF service |
+| `domainId` | integer | yes | Domain whose questions the service answers |
+| `endpointUrl` | string | yes, at most 500 characters | Address of the query operation, `http://` or `https://`, without user name, password or fragment |
+| `healthUrl` | string | yes, at most 500 characters | A path such as `/actuator/health`, or a complete address |
+| `port` | integer | yes, 1 to 65535 | Port of the service |
+
+`BackendService`
+
+| Field | Description |
+|---|---|
+| `id` | Identifier, used in the paths below |
+| `name`, `type`, `domainId`, `endpointUrl`, `healthUrl`, `port` | As registered |
+| `domainName` | Display name of the domain |
+| `endpoint` | Address that receives the queries: `endpointUrl` with `port` |
+| `health` | Address of the status check: a path resolved against the host and port of the service, or the complete address, which receives `port` when it names none |
+| `createdBy`, `createdTimestamp` | LAN ID of the administrator who registered the service, and the time |
+| `updatedBy`, `updatedTimestamp` | LAN ID and time of the last change, `null` before the first change |
+
+### 9.2 Operations
+
+| Operation | Request body | Response | Notes |
+|---|---|---|---|
+| `GET /api/admin/backend-services` | | `BackendService[]` | Ordered by domain and, within a domain, by the order in which the services were registered. This is the order in which they are asked. |
+| `POST /api/admin/backend-services` | `BackendServiceRequest` | `201 Created`, `BackendService` | The service is asked from the next question on, after the services already registered for its domain and type |
+| `PUT /api/admin/backend-services/{id}` | `BackendServiceRequest` | `BackendService` | The service keeps its place in the order |
+| `DELETE /api/admin/backend-services/{id}` | | empty | Events keep the name of the service that answered them |
+
+```bash
+curl -X POST https://<host>/api/admin/backend-services \
+  -H 'Content-Type: application/json' -H 'X-XSRF-TOKEN: <token>' --cookie '<session cookies>' \
+  -d '{"name": "KDB service", "type": "SQL", "domainId": 2, "endpointUrl": "http://<kdb host>/api/kdb/query", "healthUrl": "/actuator/health", "port": 8082}'
+```
+
+```json
+{
+  "id": 1,
+  "name": "KDB service",
+  "type": "SQL",
+  "domainId": 2,
+  "domainName": "Foreign Exchange",
+  "endpointUrl": "http://<kdb host>/api/kdb/query",
+  "healthUrl": "/actuator/health",
+  "port": 8082,
+  "endpoint": "http://<kdb host>:8082/api/kdb/query",
+  "health": "http://<kdb host>:8082/actuator/health",
+  "createdBy": "A100001",
+  "createdTimestamp": "2026-12-16T09:12:44.501877",
+  "updatedBy": null,
+  "updatedTimestamp": null
+}
+```
+
+| Status | `detail` | Meaning |
+|---|---|---|
+| `400 Bad Request` | `name must not be blank`, `port must be less than or equal to 65535` and similar | A field is missing or out of range. Several violations are joined with `; `. |
+| `400 Bad Request` | `Domain <id> is not registered.` | Unknown domain |
+| `400 Bad Request` | `The REST endpoint address must start with http:// or https://.` and the other rules of section 9.1 | The REST endpoint address is not valid |
+| `400 Bad Request` | `The REST endpoint address names port <a>, but the port is <b>. Remove the port from the address or enter the same port.` | The address and the field `port` disagree |
+| `400 Bad Request` | `The health endpoint address ..., or it must be a path such as /actuator/health.` | The health endpoint address is neither a path nor a valid address |
+| `404 Not Found` | `Service <id> not found` | Unknown service |
+| `409 Conflict` | `A service named <name> is already registered.` | The name is taken |
+
+## 10. OpenAPI
 
 | Address | Content |
 |---|---|
 | `/v3/api-docs` | OpenAPI 3.1 document of all operations |
 | `/swagger-ui.html` | Swagger UI |
 
-The operations of sections 5 to 8 carry a summary and are grouped as "Admin panel" and "GPM view". Both addresses can be switched off, see the [installation and deployment guide](SETUP.md), section 4.2.
+The operations of sections 5 to 9 carry a summary and are grouped as "Admin panel" and "GPM view". Both addresses can be switched off, see the [installation and deployment guide](SETUP.md), section 4.2.

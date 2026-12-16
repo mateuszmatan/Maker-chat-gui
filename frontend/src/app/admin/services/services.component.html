@@ -1,13 +1,14 @@
 <div class="app-toolbar">
     <div>
         <h2 class="app-section-title">Services</h2>
-        <p class="app-hint">Every service the application depends on is asked for an answer when this list is read. The list is refreshed every 30 seconds.</p>
+        <p class="app-hint">The backend services of a domain answer its questions. Several services can serve one domain: they are asked in the order in which they were added, and the next one is asked when a service does not respond. Every service is checked when this list is read and every 30 seconds.</p>
     </div>
     <div class="services__refresh">
         @if (checkedAt(); as checked) {
             <span class="app-hint">Checked {{ checked | bbhDate: true }}</span>
         }
         <button type="button" class="btn btn-secondary" [disabled]="loading()" (click)="refresh()">Refresh</button>
+        <button type="button" class="btn btn-primary services__add" (click)="startAdding()">Add service</button>
     </div>
 </div>
 
@@ -23,8 +24,82 @@
     @if (loading() && !services().length) {
         <v6-loader [coverParent]="true"/>
     }
+
+    <h3 class="services__heading">Backend services</h3>
     <div class="table-responsive">
-        <table class="table app-table">
+        <table class="table app-table services__registered">
+            <thead>
+            <tr>
+                <th scope="col">Status</th>
+                <th scope="col">Service</th>
+                <th scope="col">Domain</th>
+                <th scope="col">Addresses</th>
+                <th scope="col" class="app-table__number">Port</th>
+                <th scope="col">Last response</th>
+                <th scope="col" class="app-table__actions">Actions</th>
+            </tr>
+            </thead>
+            <tbody>
+                @for (row of registeredServices(); track row.service.id) {
+                    <tr [class.services__row--down]="row.status && !row.status.up">
+                        <td class="app-table__nowrap">
+                            @if (row.status; as status) {
+                                <span class="services__state" [class.services__state--up]="status.up" [class.services__state--down]="!status.up">
+                                    <span class="services__dot" aria-hidden="true"></span>
+                                    {{ status.up ? 'Up and running' : 'Not responding' }}
+                                </span>
+                                <div class="app-hint services__detail">{{ status.detail }}</div>
+                            } @else {
+                                <span class="services__state services__state--unknown">
+                                    <span class="services__dot" aria-hidden="true"></span>
+                                    Not checked yet
+                                </span>
+                            }
+                        </td>
+                        <td>
+                            <span class="services__name">{{ row.service.name }}</span>
+                            <div><span class="app-tag services__type">{{ typeLabel(row.service.type) }}</span></div>
+                        </td>
+                        <td>
+                            {{ row.service.domainName ?? 'Domain ' + row.service.domainId }}
+                            <div class="app-hint services__order">{{ order(row) }}</div>
+                        </td>
+                        <td class="services__addresses">
+                            <div><span class="services__label">REST</span> {{ row.service.endpoint }}</div>
+                            <div><span class="services__label">Health</span> {{ row.service.health }}</div>
+                        </td>
+                        <td class="app-table__number">{{ row.service.port }}</td>
+                        <td class="app-table__nowrap">
+                            @if (row.status?.lastResponse; as lastResponse) {
+                                {{ lastResponse | bbhDate: true }}
+                                <div class="app-hint">{{ row.status?.responseMs | duration }}</div>
+                            } @else {
+                                <span class="app-hint">None since the application started</span>
+                            }
+                        </td>
+                        <td class="app-table__actions">
+                            @if (removalCandidateId() === row.service.id) {
+                                <span class="services__confirm">Remove {{ row.service.name }}?</span>
+                                <button type="button" class="btn btn-primary btn-sm" [disabled]="busy()" (click)="remove(row.service)">Remove</button>
+                                <button type="button" class="btn btn-secondary btn-sm" (click)="removalCandidateId.set(undefined)">Cancel</button>
+                            } @else {
+                                <button type="button" class="btn btn-secondary btn-sm" (click)="startEditing(row.service)">Edit</button>
+                                <button type="button" class="btn btn-secondary btn-sm" (click)="removalCandidateId.set(row.service.id)">Remove</button>
+                            }
+                        </td>
+                    </tr>
+                } @empty {
+                    <tr>
+                        <td colspan="7" class="app-empty">{{ loading() ? 'Reading the registered services…' : 'No backend service is registered. Add one so that the chat can answer the questions of a domain.' }}</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <h3 class="services__heading">Platform</h3>
+    <div class="table-responsive">
+        <table class="table app-table services__platform">
             <thead>
             <tr>
                 <th scope="col">Status</th>
@@ -35,7 +110,7 @@
             </tr>
             </thead>
             <tbody>
-                @for (service of services(); track service.key) {
+                @for (service of platform(); track service.key) {
                     <tr [class.services__row--down]="!service.up">
                         <td class="app-table__nowrap">
                             <span class="services__state" [class.services__state--up]="service.up" [class.services__state--down]="!service.up">
@@ -68,3 +143,59 @@
         </table>
     </div>
 </div>
+
+@if (form(); as editing) {
+    <app-modal [title]="formTitle()" (closed)="form.set(undefined)">
+        @if (formFailure(); as failure) {
+            <div class="alert alert-danger services__form-failure" role="alert">{{ failure }}</div>
+        }
+        <div class="services__form">
+            <div class="services__field services__field--wide">
+                <label class="form-label" for="service-name">Name</label>
+                <input id="service-name" class="form-control" maxlength="100" placeholder="KDB service"
+                       [ngModel]="editing.name" (ngModelChange)="updateForm({name: $event})"/>
+                <div class="app-hint">Shown in the chat when the service does not respond, in the GPM view and in this list.</div>
+            </div>
+            <div class="services__field">
+                <label class="form-label" for="service-type">Type</label>
+                <select id="service-type" class="form-select" [ngModel]="editing.type" (ngModelChange)="updateForm({type: $event})">
+                    @for (type of types; track type.value) {
+                        <option [ngValue]="type.value">{{ type.label }}</option>
+                    }
+                </select>
+                <div class="app-hint">{{ selectedType()?.description }}</div>
+            </div>
+            <div class="services__field">
+                <label class="form-label" for="service-domain">Domain</label>
+                <select id="service-domain" class="form-select" [ngModel]="editing.domainId" (ngModelChange)="updateForm({domainId: $event})">
+                    @for (domain of domains(); track domain.id) {
+                        <option [ngValue]="domain.id">{{ domain.name }}</option>
+                    }
+                </select>
+                <div class="app-hint">The service answers the questions of this domain.</div>
+            </div>
+            <div class="services__field services__field--wide">
+                <label class="form-label" for="service-endpoint">REST endpoint address</label>
+                <input id="service-endpoint" class="form-control" type="url" maxlength="500" placeholder="https://kdb-service.example/api/kdb/query"
+                       [ngModel]="editing.endpointUrl" (ngModelChange)="updateForm({endpointUrl: $event})"/>
+                <div class="app-hint">The address that receives the queries. The port below is used for it.</div>
+            </div>
+            <div class="services__field">
+                <label class="form-label" for="service-health">Health endpoint address</label>
+                <input id="service-health" class="form-control" maxlength="500" placeholder="/actuator/health"
+                       [ngModel]="editing.healthUrl" (ngModelChange)="updateForm({healthUrl: $event})"/>
+                <div class="app-hint">A path on the host of the REST endpoint, or a full address. A full address with its own port keeps that port.</div>
+            </div>
+            <div class="services__field">
+                <label class="form-label" for="service-port">Port</label>
+                <input id="service-port" class="form-control" type="number" min="1" [max]="highestPort" step="1" placeholder="8082"
+                       [ngModel]="editing.port" (ngModelChange)="updateForm({port: $event})"/>
+                <div class="app-hint">From 1 to {{ highestPort }}.</div>
+            </div>
+        </div>
+        <button modalFooter type="button" class="btn btn-secondary" (click)="form.set(undefined)">Cancel</button>
+        <button modalFooter type="button" class="btn btn-primary" [disabled]="busy() || !formComplete()" (click)="save()">
+            {{ editing.id === undefined ? 'Add service' : 'Save changes' }}
+        </button>
+    </app-modal>
+}

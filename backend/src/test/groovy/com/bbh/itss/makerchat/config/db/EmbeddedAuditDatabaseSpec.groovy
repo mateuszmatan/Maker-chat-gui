@@ -1,11 +1,13 @@
 package com.bbh.itss.makerchat.config.db
 
-import com.bbh.itss.makerchat.config.BackendProperties
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.StepStatus
 import com.bbh.itss.makerchat.entity.Event
 import com.bbh.itss.makerchat.entity.chat.ChatGroup
 import com.bbh.itss.makerchat.entity.config.Config
+import com.bbh.itss.makerchat.entity.service.BackendService
+import com.bbh.itss.makerchat.entity.service.BackendServiceType
 import com.bbh.itss.makerchat.entity.user.UserProfile
+import com.bbh.itss.makerchat.repository.BackendServiceRepository
 import com.bbh.itss.makerchat.repository.ChatGroupRepository
 import com.bbh.itss.makerchat.repository.ConfigRepository
 import com.bbh.itss.makerchat.repository.DomainRegistryRepository
@@ -13,6 +15,7 @@ import com.bbh.itss.makerchat.repository.EventRepository
 import com.bbh.itss.makerchat.repository.FeedbackIssueReasonRepository
 import com.bbh.itss.makerchat.repository.RoleConfigRepository
 import com.bbh.itss.makerchat.repository.UserRepository
+import com.bbh.itss.makerchat.service.admin.BackendServiceRegistry
 import com.bbh.itss.makerchat.service.admin.EventLogService
 import com.bbh.itss.makerchat.service.admin.EventLogService.Filter
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -25,18 +28,18 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.test.context.ContextConfiguration
+import liquibase.integration.spring.SpringLiquibase
 import spock.lang.Specification
 
 import javax.sql.DataSource
 import java.time.Duration
 import java.time.LocalDateTime
 
-@SpringBootTest(classes = [Context, DbProperties, DataSourceConfig, EmbeddedAuditDatabaseConfig, JpaConfig, BackendProperties,
+@SpringBootTest(classes = [Context, DbProperties, DataSourceConfig, EmbeddedAuditDatabaseConfig, JpaConfig,
         EventLogService], properties = [
         'db.audit.url=jdbc:h2:mem:embedded-audit-database-spec;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE',
         'db.audit.driverClassName=org.h2.Driver', 'db.audit.username=sa', 'db.audit.timeZone=Pacific/Auckland',
-        'db.audit.showSql=false', 'auth2.properties.userProfile.webId=T100001',
-        'api.backends.kdb.label=KDB', 'api.backends.kdb.url=http://localhost/api/kdb/query', 'api.backends.kdb.domains=2'])
+        'db.audit.showSql=false', 'auth2.properties.userProfile.webId=T100001', 'spring.liquibase.enabled=false'])
 @ContextConfiguration
 class EmbeddedAuditDatabaseSpec extends Specification {
 
@@ -51,6 +54,11 @@ class EmbeddedAuditDatabaseSpec extends Specification {
         @Bean
         ObjectMapper objectMapper() {
             new ObjectMapper()
+        }
+
+        @Bean
+        BackendServiceRegistry backendServiceRegistry(BackendServiceRepository services, DomainRegistryRepository domains) {
+            new BackendServiceRegistry(services, domains, null)
         }
     }
 
@@ -74,6 +82,10 @@ class EmbeddedAuditDatabaseSpec extends Specification {
     EventRepository events
     @Autowired
     EventLogService eventLog
+    @Autowired
+    BackendServiceRepository backendServices
+    @Autowired
+    BackendServiceRegistry registry
 
     def "an in-memory database is built without the password store and without the settings of the external database"() {
         expect:
@@ -82,7 +94,13 @@ class EmbeddedAuditDatabaseSpec extends Specification {
         dataSource.connection.withCloseable { it.metaData.databaseProductName } == 'H2'
     }
 
-    def "the schema comes from the entities and holds the domains, their prompt versions and the reference data"() {
+    def "the schema comes from the Liquibase changelog of the embedded database even though Liquibase is switched off for other databases"() {
+        expect:
+        context.getBeanNamesForType(SpringLiquibase) as List == ['liquibase']
+        context.getBean(SpringLiquibase).analyticsEnabled == false
+    }
+
+    def "the schema holds the domains, their prompt versions and the reference data"() {
         expect:
         domains.findAll().collectEntries { [it.domainId, it.domainDisplayName] } ==
                 [(FOREIGN_EXCHANGE): 'Foreign Exchange', (FUND_ACCOUNTING): 'Fund Accounting Central Pricing']
@@ -91,6 +109,20 @@ class EmbeddedAuditDatabaseSpec extends Specification {
         prompts.findByDomainIdOrderByConfigVersionDesc(FUND_ACCOUNTING)*.configVersion == [1L]
         roles.findByUserRoleFromAdminLiteIn(ROLES_OF_EVERY_USER as List)*.userRoleFromAdminLite as Set == ROLES_OF_EVERY_USER
         feedbackReasons.count() == 3
+        dataSource.connection.withCloseable { connection ->
+            connection.createStatement().executeQuery('SELECT COUNT(*) FROM DATABASECHANGELOG').with { next(); getInt(1) }
+        } == 13
+    }
+
+    def "the sample services are registered in the domains: two data services for foreign exchange and an IDF service for pricing"() {
+        expect:
+        registry.list().collect { [it.name(), it.type(), it.domainName(), it.endpoint(), it.health()] } == [
+                ['KDB service', BackendServiceType.SQL, 'Foreign Exchange', 'http://localhost:8082/api/kdb/query', 'http://localhost:8082/actuator/health'],
+                ['KDB service standby', BackendServiceType.SQL, 'Foreign Exchange', 'http://localhost:8083/api/kdb/query', 'http://localhost:8083/actuator/health'],
+                ['IDF service', BackendServiceType.IDF, 'Fund Accounting Central Pricing', 'http://localhost:8089/api/query', 'http://localhost:8089/actuator/health']]
+        registry.forDomain(FOREIGN_EXCHANGE, BackendServiceType.SQL)*.name == ['KDB service', 'KDB service standby']
+        registry.forDomain(FUND_ACCOUNTING, BackendServiceType.IDF)*.name == ['IDF service']
+        registry.labelFor(FOREIGN_EXCHANGE) == 'KDB service, KDB service standby'
     }
 
     def "the active prompt versions keep the prompt built into the application, so a real AI Lab gets the real prompt"() {
@@ -136,7 +168,7 @@ class EmbeddedAuditDatabaseSpec extends Specification {
         rows.size() == 47
         rows.findAll { !it.failed() }.every { it.failure() == null && it.durationMs() > 0 }
         failures*.failure().toSet() == [
-                'KDB service is not responding (no answer within 120 seconds).',
+                'KDB service is not responding (no answer within 120 seconds). KDB service standby is not responding (Connection refused).',
                 'AI Lab is not responding (no answer in time).',
                 'IDF service is not responding (HTTP 503).',
                 'Error occurred during execution in KDB: kdb error: settlement_desk (unknown column)',
@@ -162,8 +194,8 @@ class EmbeddedAuditDatabaseSpec extends Specification {
         where:
         message                                                         | stage
         'AI Lab is not responding (no answer in time).'                 | 'AI Lab'
-        'KDB service is not responding (no answer within 120 seconds).' | 'KDB'
-        'IDF service is not responding (HTTP 503).'                     | 'IDF'
+        'KDB service is not responding (no answer within 120 seconds). KDB service standby is not responding (Connection refused).' | 'KDB service standby'
+        'IDF service is not responding (HTTP 503).'                     | 'IDF service'
     }
 
     def "new rows continue after the sample data and long statements fit into the audit table"() {
@@ -177,14 +209,19 @@ class EmbeddedAuditDatabaseSpec extends Specification {
                 groupName: 'New conversation', createdTimestamp: LocalDateTime.now()))
         def event = events.save(new Event(sessionId: 'session', requestId: 'request', requestTimestamp: LocalDateTime.now(),
                 chatGroup: conversation, sqlExecuted: generatedSql))
+        def service = backendServices.save(new BackendService(name: 'Oracle data service', type: BackendServiceType.SQL,
+                domainId: FOREIGN_EXCHANGE, endpointUrl: 'http://localhost/api/oracle/query', healthUrl: '/actuator/health', port: 8084,
+                createdBy: 'SYSTEM', createdTimestamp: LocalDateTime.now()))
 
         then:
         user.userId == 5L
         prompt.listId == 4L
         conversation.groupId == 41L
+        service.serviceId == 4L
         events.findByEventId(event.eventId).get().sqlExecuted.length() == generatedSql.length()
 
         cleanup:
+        backendServices.delete(service)
         events.delete(event)
         conversations.delete(conversation)
         prompts.delete(prompt)

@@ -93,4 +93,7 @@ public class Event {
     @Column(name = "USER_DOMAIN_MAP_ID")
     private Long userDomainMapId;
 
+    @Column(name = "BACKEND_SERVICE_NAME", length = 100)
+    private String backendServiceName;
+
 }

@@ -5,7 +5,7 @@
 | **Document** | Installation and deployment guide |
 | **Application** | `maker-chat-gui` (AIden) |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 15 December 2026 |
+| **Last updated** | 16 December 2026 |
 
 ## 1. Scope
 
@@ -20,9 +20,9 @@ This guide describes how to build, configure, run and deploy AIden. The applicat
 | Node.js and npm | Node.js 20.19 or later and npm 10. The pipeline installs Node.js 20.19.5. |
 | Chrome | Only for the frontend unit tests, see the [testing guide](TESTING.md), section 4.2. |
 | Dependency repositories | The BBH Nexus repository for Java libraries and Gradle plugins, and the BBH npm registry, which also serves the `@v6` packages. |
-| Audit database | Oracle schema with the tables listed in the [backend guide](BACKEND.md), section 7. |
+| Audit database | Oracle schema with the tables listed in the [backend guide](BACKEND.md), section 7, including the changes of the database changelog, see section 4.7. |
 | AI Lab | Endpoint and access token of the AI Lab workflow service. |
-| Data services | One Maker-chat data service per database, for example Maker-chat Service KDB. |
+| Backend services | One Maker-chat data service per database, for example Maker-chat Service KDB, and IDF. They are registered in the Admin panel, see section 4.3. |
 | BBH single sign-on | Provided by the BBH platform libraries. |
 | Container platform | OpenShift and the BBH Jenkins pipelines, for deployments to the R&D, QC and production environments. |
 
@@ -105,13 +105,8 @@ The application server is configured through Spring Boot properties in `backend/
 | `ois.entries.auditPassword.*` | per profile | Entry of the BBH password store from which the password of the audit database account is read |
 | `api.ai-lab.url`, `api.ai-lab.token` | per profile | Endpoint and access token of AI Lab |
 | `api.ai-lab.timeoutSeconds` | `120` | Longest time the application server waits for AI Lab |
-| `api.backends.<name>.label` | | Name of a data service as shown in the GPM view and the Admin panel |
-| `api.backends.<name>.url` | | Complete address of the query operation of the data service |
-| `api.backends.<name>.domains` | | Identifiers of the domains that are served by the data service |
-| `api.kdb-service.baseUrl`, `api.kdb-service.endpoint.querySql` | per profile | Address of Maker-chat Service KDB. The entry `api.backends.kdb.url` is composed from these two values. |
-| `api.oracle-service.baseUrl`, `api.oracle-service.endpoint.querySql` | | Address of the data service for Oracle. The entry `api.backends.oracle.url` is composed from these two values. |
-| `api.data-service-timeout` | `120s` | Longest time the application server waits for a data service or for IDF |
-| `api.idf-service.*` | per profile | Address and retry settings of IDF |
+| `api.data-service-timeout` | `120s` | Longest time the application server waits for one backend service |
+| `api.idf-service.endpoint.querySensitiveData` | `/api/query/sensitive` | Path of the operation of an IDF service that returns the dictionary of sensitive terms. The path is appended to the host and port of every registered IDF service. |
 | `api.status-check-timeout` | `5s` | Longest time the status check of section 8.1 waits for the answer of one service |
 | `api.status-check-reuse` | `5s` | Time for which the result of a status check is reused before the services are asked again |
 | `api.fund-accounting.domainId` | per profile | Identifier of the Fund Accounting domain in the configuration tables |
@@ -125,27 +120,37 @@ The application server is configured through Spring Boot properties in `backend/
 | `logging.level.com.bbh.securityrequest.validatesession.SessionValidator` | `WARN` | Log level of the session validation of the BBH single sign-on library, see section 8.2 |
 | `springdoc.swagger-ui.path` | `/swagger-ui.html` | Address of Swagger UI |
 | `springdoc.swagger-ui.enabled`, `springdoc.api-docs.enabled` | `true` | Serve Swagger UI and the OpenAPI document |
+| `spring.liquibase.enabled` | `false` | Applies the database changelog to the audit database at start-up, see section 4.7. The embedded database receives the changelog whatever the value. |
+| `spring.liquibase.change-log` | `classpath:db/changelog/db.changelog-master.yaml` | Database changelog |
+| `spring.liquibase.analytics-enabled` | `false` | Usage reports of Liquibase to its vendor. They stay switched off. |
 
 Every property can also be passed on the command line, for example `--api.data-service-timeout=60s`, or as an environment variable in the notation of Spring Boot, for example `API_DATA_SERVICE_TIMEOUT=60s`.
 
-### 4.3 Registering a data service
+The addresses of the backend services are not configuration properties. They are registered in the Admin panel, see section 4.3.
 
-Every database has its own data service. The application server selects the service by the domain of the question. A further database is connected by configuration only:
+### 4.3 Backend services
 
-```yaml
-api:
-  backends:
-    kdb:
-      label: KDB
-      url: ${api.kdb-service.baseUrl}${api.kdb-service.endpoint.querySql}
-      domains: [2]
-    oracle:
-      label: Oracle
-      url: ${api.oracle-service.baseUrl}${api.oracle-service.endpoint.querySql}
-      domains: [5, 6]
-```
+The backend services answer the questions of the domains: one Maker-chat data service per database, and IDF. They are registered at run time in the section Services of the Admin panel with the button **Add service**, and stored in the table `DIM_BACKEND_SERVICE` of the audit database. A registration, a change and a removal take effect with the next question; no restart and no change of a configuration file is needed.
 
-A domain belongs to at most one data service. A data service must implement the contract described in the [backend guide](BACKEND.md), section 5.1. The entry `oracle` exists in `application.yaml` without domains; it becomes active as soon as domains are assigned to it.
+| Field | Rule |
+|---|---|
+| Name | Required, at most 100 characters, unique. The name is shown in the chat when the service does not respond, in the GPM view and in the Admin panel. |
+| Type | `SQL data service`: receives the SQL that AI Lab generates and answers with rows, as described in the [backend guide](BACKEND.md), section 5.1. `IDF service`: receives the prepared SPARQL queries of its domain and provides the dictionary of sensitive terms. |
+| Domain | The domain whose questions the service answers |
+| REST endpoint address | Required, at most 500 characters. The complete address of the query operation, starting with `http://` or `https://`, without user name, password or fragment, for example `http://<host>/api/kdb/query`. |
+| Health endpoint address | Required, at most 500 characters. A path such as `/actuator/health`, which is resolved against the host and port of the REST endpoint, or a complete address. |
+| Port | Required, 1 to 65535. The port is applied to the REST endpoint and to a health path. A REST endpoint address that names another port is rejected. A complete health address keeps its own port, so a health endpoint on a management port is possible; without a port it receives the port of the service. |
+
+Several services can serve one domain. They are asked in the order in which they were registered. When a service does not respond (no connection, no answer within `api.data-service-timeout`, or HTTP 502, 503 or 504), the next service of the same type is asked. An answer of a service, including an error of the database, is final and is not repeated at the next service. A domain with SQL data services takes the AI Lab route; a domain with IDF services only is answered with prepared queries; a question in a domain without any service is answered with `No backend service is registered for this domain. An administrator can add one in the Admin panel under Services.`
+
+The same operations are available through the API, see the [API reference](API.md), section 9.
+
+After the first deployment of this version, register the services of the environment once. Until then, every question is answered with the message above. The registrations of the R&D, QC and production environments are independent, because each environment has its own audit database.
+
+| Service | Type | Domain | REST endpoint address | Health endpoint address |
+|---|---|---|---|---|
+| Maker-chat Service KDB | SQL data service | Foreign Exchange | Address of the operation `/api/kdb/query` of the service | `/actuator/health` |
+| IDF | IDF service | Fund Accounting Central Pricing | Address of the operation `/api/query` of IDF | `/actuator/health` |
 
 ### 4.4 Permissions
 
@@ -163,12 +168,63 @@ Credentials such as tokens, passwords and client secrets belong to the environme
 
 | Database | Selected by | Schema and data |
 |---|---|---|
-| Oracle | Every value of `db.audit.url` that does not start with `jdbc:h2:mem:`. This is the case in the profiles `rd`, `qc` and `prod`. | The application server does not create or change database objects. The schema with the tables of the [backend guide](BACKEND.md), section 7, must exist before the first start. The password of the account is read from the BBH password store. |
-| Embedded H2 database in memory | A value of `db.audit.url` that starts with `jdbc:h2:mem:`. This is the case in the profile `local`. | The application server creates the tables from its entities and fills them from the script `backend/src/main/resources/db/sample-data.sql` at every start. The data is kept in the memory of the process and is lost when the application server stops. The BBH password store is not read. |
+| Oracle | Every value of `db.audit.url` that does not start with `jdbc:h2:mem:`. This is the case in the profiles `rd`, `qc` and `prod`. | The application server does not create or change database objects. The schema with the tables of the [backend guide](BACKEND.md), section 7, and the changes of the database changelog must exist before the first start, see section 4.7. The password of the account is read from the BBH password store. |
+| Embedded H2 database in memory | A value of `db.audit.url` that starts with `jdbc:h2:mem:`. This is the case in the profile `local`. | Liquibase creates the tables from the database changelog, and the script `backend/src/main/resources/db/sample-data.sql` fills them at every start. The data is kept in the memory of the process and is lost when the application server stops. The BBH password store is not read. |
 
-Tables are created and the script is run for the embedded database only. Neither can happen in a database with another URL.
+The sample data is loaded into the embedded database only; it cannot be loaded into a database with another URL. The tables that already exist in the Oracle schema are created by the changelog for the embedded database only, see section 4.7.
 
 At start-up the application server checks that every table is reachable and writes the result to the log with the prefix `[DB-DIAG]`.
+
+### 4.7 Database changelog
+
+The structure of the audit database is described by the Liquibase changelog `backend/src/main/resources/db/changelog/db.changelog-master.yaml`.
+
+| File | Change sets | Applied to |
+|---|---|---|
+| `001-audit-schema-of-the-embedded-database.yaml` | The eleven audit tables that already exist in the Oracle schema of the environments | The embedded H2 database only (`dbms: h2`). On Oracle these change sets are skipped. |
+| `002-backend-service-registry.yaml` | The table `DIM_BACKEND_SERVICE` with its index, and the column `BACKEND_SERVICE_NAME` of `FCT_EVENT_LOG` | Every database |
+
+Liquibase records the applied change sets in the tables `DATABASECHANGELOG` and `DATABASECHANGELOGLOCK` of the schema and applies every change set once.
+
+Liquibase is switched off by default (`spring.liquibase.enabled: false`) because the database account of the application normally has no privilege to create tables. The embedded database of section 4.6 is the exception: it receives the changelog at every start, whatever the setting. A run of the profile `local` against Oracle, as in section 5.4, therefore changes nothing in the Oracle schema. The changes for Oracle are applied before the first start of this version, because the application server writes the column `BACKEND_SERVICE_NAME` with every question. There are two ways:
+
+1. Start the application server once with an account that may change the audit schema. Liquibase then connects with this account; the application itself keeps its own account. The values can also be set as the environment variables `SPRING_LIQUIBASE_ENABLED`, `SPRING_LIQUIBASE_URL`, `SPRING_LIQUIBASE_USER`, `SPRING_LIQUIBASE_PASSWORD` and `SPRING_LIQUIBASE_DEFAULT_SCHEMA`.
+
+   ```bash
+   java -jar makerchat.war --spring.profiles.active=<profile> \
+     --spring.liquibase.enabled=true \
+     --spring.liquibase.url=<JDBC URL of the audit database> \
+     --spring.liquibase.user=<account that owns the audit schema> \
+     --spring.liquibase.password=<password> \
+     --spring.liquibase.default-schema=<audit schema>
+   ```
+
+2. Give the changelog to the database administrators, who apply it with the Liquibase command line (`update`), or generate the statements for a review with `update-sql`.
+
+For Oracle the changelog produces these statements:
+
+```sql
+CREATE TABLE DIM_BACKEND_SERVICE (
+    SERVICE_ID NUMBER(38, 0) GENERATED BY DEFAULT AS IDENTITY NOT NULL,
+    SERVICE_NAME VARCHAR2(100) NOT NULL,
+    SERVICE_TYPE VARCHAR2(20) NOT NULL,
+    DOMAIN_ID NUMBER(38, 0) NOT NULL,
+    ENDPOINT_URL VARCHAR2(500) NOT NULL,
+    HEALTH_URL VARCHAR2(500) NOT NULL,
+    SERVICE_PORT INTEGER NOT NULL,
+    CREATED_TIMESTAMP TIMESTAMP NOT NULL,
+    CREATED_BY VARCHAR2(100),
+    UPDATED_TIMESTAMP TIMESTAMP,
+    UPDATED_BY VARCHAR2(100),
+    CONSTRAINT PK_BACKEND_SERVICE PRIMARY KEY (SERVICE_ID),
+    CONSTRAINT UK_BACKEND_SERVICE_NAME UNIQUE (SERVICE_NAME));
+
+CREATE INDEX IX_BACKEND_SERVICE_DOMAIN ON DIM_BACKEND_SERVICE(DOMAIN_ID);
+
+ALTER TABLE FCT_EVENT_LOG ADD BACKEND_SERVICE_NAME VARCHAR2(100);
+```
+
+When the application connects with an account other than the owner of the schema, grant that account `SELECT`, `INSERT`, `UPDATE` and `DELETE` on `DIM_BACKEND_SERVICE`, as for the other audit tables.
 
 ## 5. Run on a workstation
 
@@ -186,7 +242,8 @@ The profile `local` needs no further configuration and no other service:
 |---|---|
 | User | Every request is signed in as the user defined under `auth2.properties.userProfile`. The permissions listed there open the Admin panel and the GPM view. |
 | Audit database | An H2 database in the memory of the process, created and filled with sample data at every start, see section 5.2 |
-| AI Lab, data services, IDF | The addresses of `application-local.yml` are used as they are. None of the services has to be running, see section 5.3. |
+| AI Lab | The address of `application-local.yml`. It does not have to be reachable, see section 5.3. |
+| Backend services | The services registered by the sample data, see section 5.2. None of them has to be running, see section 5.3. |
 
 H2 is declared as a development dependency (`developmentOnly`). It is on the class path of `:backend:bootRun` and of an IDE, and it is not packaged into the WAR. The WAR is therefore started with a profile whose audit database is Oracle, and not with the profile `local` as delivered.
 
@@ -199,10 +256,11 @@ The script `backend/src/main/resources/db/sample-data.sql` fills the embedded da
 | Domains | Foreign Exchange and Fund Accounting Central Pricing, each with an active prompt version. Foreign Exchange has a second version that is not active. |
 | Users | The user of the profile `local` and three further users |
 | Conversations | 40 conversations with 47 questions from the last 13 days. 15 conversations in both domains belong to the user of the profile `local` and appear in the history of the Chat view. |
-| Outcomes | Result tables, questions rejected by the model, a database error, questions without a prepared query, and questions that failed because the data service, AI Lab or IDF did not respond |
+| Outcomes | Result tables, questions rejected by the model, a database error, questions without a prepared query, and questions that failed because the data services, AI Lab or IDF did not respond. Every answered or failed event names the backend service that was asked last. |
+| Backend services | `KDB service` and `KDB service standby` (SQL data services of Foreign Exchange, ports 8082 and 8083) and `IDF service` (IDF service of Fund Accounting Central Pricing, port 8089), all on `localhost` with the health path `/actuator/health` |
 | Reference data | The role mapping of the two domains and the reasons for negative feedback |
 
-All dates of the script are relative to the moment of the start, so the history is recent at every start. The active prompt versions carry no text of their own, so a question that reaches AI Lab is sent with the prompt built into the application. Everything that is entered while the application server runs is kept until it stops.
+All dates of the script are relative to the moment of the start, so the history is recent at every start. The active prompt versions carry no text of their own, so a question that reaches AI Lab is sent with the prompt built into the application. Everything that is entered while the application server runs, including services registered, changed or removed in the Admin panel, is kept until it stops; the next start begins again with the sample data.
 
 ### 5.3 Services that are not running
 
@@ -210,8 +268,9 @@ The application server starts and stays in operation when a data service, IDF or
 
 | Situation | Behaviour |
 |---|---|
-| Start-up | The start-up does not wait for any of these services. The dictionary of sensitive terms is requested from IDF in the background, every 60 seconds until IDF answers. |
-| A question needs a service that does not respond | The question is answered with `<service> is not responding (<reason>).`, for example `KDB service is not responding (Connection refused).` The event is recorded as failed with this message. |
+| Start-up | The start-up does not wait for any of these services. The dictionary of sensitive terms is requested from the registered IDF services in the background, every 60 seconds until one of them answers. An IDF service that is registered later is used at the next attempt. |
+| A question needs a service that does not respond | The next registered service of the domain is asked. When none responds, the question is answered with `<service> is not responding (<reason>).` for every service, for example `KDB service is not responding (Connection refused). KDB service standby is not responding (Connection refused).` The event is recorded as failed with this message. |
+| A question in a domain without a registered service | The question is answered with `No backend service is registered for this domain. An administrator can add one in the Admin panel under Services.` |
 | Admin panel | The section Services shows the service with a red status, the reason and the time of its last response |
 | GPM view | A notice above the event table names every service that is not responding. The failed events show their message in the table. |
 
@@ -247,7 +306,7 @@ The user interface is then available at `http://localhost:4200`.
 | User interface | `http://localhost:8080/` | The Chat view with the two domains of the user and, in the profile `local`, the sample conversations in the history |
 | Session | `http://localhost:8080/api/access` | The LAN ID of the user and the areas the user may open |
 | API description | `http://localhost:8080/swagger-ui.html` | Swagger UI with the groups "Admin panel" and "GPM view" |
-| Services | The section Services of the Admin tab | One row per service. The audit database is up and running; a service that is not running is shown as not responding. |
+| Services | The section Services of the Admin tab | One row per registered backend service and one row each for AI Lab, the audit database and the dictionary of sensitive terms. The audit database is up and running; a service that is not running is shown as not responding. |
 | Request flow | Ask a question in the Chat view, then open the GPM tab | The event appears at the top of the table; its details show the communication path with timings. When a service the question needs is not running, the answer and the event carry the message that the service is not responding. |
 
 ## 6. Container image
@@ -316,11 +375,12 @@ The application server keeps the domain context of signed-in users in memory, se
 ### 7.4 Verification after a deployment
 
 1. The rollout completes and the pod reports ready.
-2. The log contains `[DB-DIAG]` lines that report every audit table as reachable.
+2. The log contains `[DB-DIAG]` lines that report every audit table as reachable, including `DIM_BACKEND_SERVICE`.
 3. The user interface opens and shows the domains of the signed-in user.
-4. A question in the Chat view returns a result table.
-5. The event of that question appears in the GPM view. Its details show all steps as successful, and the trace identifier of the data service equals the request identifier of the event.
-6. The section Services of the Admin panel shows every service, the audit database and the dictionary of sensitive terms as up and running, and the GPM view shows no notice about a service.
+4. The section Services of the Admin panel lists the backend services of the environment. After the first deployment of this version, register them as described in section 4.3.
+5. A question in the Chat view returns a result table.
+6. The event of that question appears in the GPM view. Its details show all steps as successful, name the service that answered, and the trace identifier of the data service equals the request identifier of the event.
+7. The section Services of the Admin panel shows every service, the audit database and the dictionary of sensitive terms as up and running, and the GPM view shows no notice about a service.
 
 ## 8. Operation
 
@@ -335,11 +395,10 @@ The application server does not depend on the data services, on IDF or on AI Lab
 
 | Row of the status | How it is determined |
 |---|---|
-| Data service, one row for every service that serves a domain | `GET` on the path `/actuator/health` of the host of the service |
-| IDF service | `GET` on the path `/actuator/health` of the host of IDF |
+| Backend service, one row for every registered service | `GET` on its health endpoint address, see section 4.3 |
 | AI Lab | `GET` on the configured address of AI Lab |
 | Audit database | A connection is opened and validated |
-| DLP dictionary | Up once the dictionary of sensitive terms has been loaded from IDF |
+| DLP dictionary | Up once the dictionary of sensitive terms has been loaded from a registered IDF service |
 
 A service is up and running when it answers with an HTTP status below 500 within `api.status-check-timeout`. Any such answer shows that the service is reached and able to answer, so a status such as 404 or 405 also counts; the status is shown with the row. A service is not responding when it cannot be reached, does not answer in time or answers with a status of 500 or above. The check sends no question and no SQL.
 
@@ -353,7 +412,9 @@ A check is made when the status is requested, and its result is reused for `api.
 | `[DB-DIAG]` | Result of the check that every audit table is reachable |
 | `[USER-INFO]` | Resolution of the signed-in user and of the user's domains |
 | `[SERVICE-STATUS]` | A service changed between responding and not responding in the status check of section 8.1. One entry per change. |
-| `DLP dictionary ...` | Loading of the dictionary of sensitive terms after the start: one warning when IDF does not respond, one entry when the dictionary is loaded |
+| `DLP dictionary ...` | Loading of the dictionary of sensitive terms after the start: one warning when no IDF service responds or none is registered, one entry when the dictionary is loaded |
+| `[SERVICE-REGISTRY]` | A backend service was registered, changed or removed, with its type, domain and REST endpoint address. The LAN ID of the administrator is stored with the registration in `DIM_BACKEND_SERVICE`. |
+| `liquibase` | Change sets applied at start-up when the changelog is switched on, section 4.7 |
 | `... for Event ID: <id>` | Progress and failures of one request. The event ID is the key of the event in the GPM view. |
 
 The log contains the full text of questions and of generated SQL. Handle the log with the same care as the data the statements refer to. The BBH monitoring library forwards selected entries to Splunk.
@@ -373,7 +434,7 @@ The session validation of the BBH single sign-on library (`SessionValidator`) wr
 | Limit | Value | Setting |
 |---|---|---|
 | Wait for AI Lab | 120 seconds | `api.ai-lab.timeoutSeconds` |
-| Wait for a data service or for IDF | 120 seconds | `api.data-service-timeout` |
+| Wait for one backend service | 120 seconds | `api.data-service-timeout` |
 | Wait for one service in the status check | 5 seconds | `api.status-check-timeout` |
 | Size of one answer of a data service | 16 MB | Fixed in `WebClientConfig` |
 | Rows of a result sent to the browser | 50 | `war.data-table.messages-max-count` |
@@ -391,7 +452,11 @@ An export to CSV or Excel contains all rows of a result.
 | `npm ci` reports that `package.json` and `package-lock.json` are not in sync | A dependency was changed in `package.json` without the lock file | Run `npm install` in the directory `frontend` and commit the lock file, section 3.3 |
 | `:frontend:testAngular` prints `Skipping testAngular: CHROME_BIN not set or not found.` | The environment variable does not point to an existing file | Set `CHROME_BIN` to the Chrome binary, see the [testing guide](TESTING.md), section 4.2 |
 | Start-up with the profile `local` fails with `Could not load JDBC driver class [org.h2.Driver]` | The WAR was started with the profile `local`. H2 is a development dependency and is not part of the WAR. | Start the application server with `:backend:bootRun` or from an IDE, section 5.1 |
-| A question is answered with `<service> is not responding` | The service could not be reached, did not answer in time or answered with HTTP 502, 503 or 504 | Open the section Services of the Admin panel for the reason and the time of the last response, then check the service and its address in the configuration |
+| A question is answered with `<service> is not responding` | No service of the domain could be reached, answered in time or answered with a status other than HTTP 502, 503 or 504 | Open the section Services of the Admin panel for the reason and the time of the last response, then check the service and its addresses there, section 4.3 |
+| A question is answered with `No backend service is registered for this domain` | No service is registered for the domain of the question, for example right after the first deployment of this version | Register the service in the Admin panel, section 4.3 |
+| Every question fails and the log shows `ORA-00904` for `BACKEND_SERVICE_NAME`, or `[DB-DIAG]` reports `DIM_BACKEND_SERVICE` as missing | The database changelog has not been applied to the schema, or the account has no grant on the new table | Apply the changelog and grant the table, section 4.7 |
+| Adding or changing a service is answered with HTTP 409 | Another service already has the name | Choose another name |
+| Adding or changing a service is answered with HTTP 400 | An address or the port does not follow the rules of section 4.3 | Correct the field named in the message |
 | Start-up fails with `OIS auditPassword password is not initialized` | The password of the audit database account could not be read from the BBH password store | Check the entry `ois.entries.auditPassword` of the profile |
 | `[DB-DIAG]` reports a missing table, or a request fails with `ORA-00942` | The audit tables are not in the configured schema, or the database account has no grant | Check `db.audit.defaultSchema` and the grants of the account |
 | A question is answered with "something went wrong" and an event ID | The request could not be prepared, for example because the domain context of the user is not loaded | Reload the application so that the user information is read again, then open the event in the GPM view |

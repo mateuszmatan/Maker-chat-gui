@@ -1,5 +1,7 @@
 package com.bbh.itss.makerchat.service.api.idf
 
+import com.bbh.itss.makerchat.entity.service.BackendService
+import com.bbh.itss.makerchat.entity.service.BackendServiceType
 import com.bbh.itss.makerchat.service.exception.ServiceUnavailableException
 import com.bbh.ta.platform.monitoring.splunk.SplunkLogger
 import org.springframework.http.HttpMethod
@@ -18,6 +20,8 @@ import java.time.Duration
 class IDFSparqlServiceSpec extends Specification {
 
     static final String SPARQL = "SELECT ?fund ?nav WHERE { ?fund ?p ?nav }"
+    static final BackendService IDF = new BackendService(serviceId: 3L, name: "IDF service", type: BackendServiceType.IDF, domainId: 3L,
+            endpointUrl: "http://idf/sparql", healthUrl: "/actuator/health", port: 8089)
 
     ClientRequest sent
 
@@ -30,28 +34,27 @@ class IDFSparqlServiceSpec extends Specification {
             sent = request
             answer
         }).build()
-        new IDFSparqlService(webClient: client, splunkLogger: Mock(SplunkLogger), baseUrl: "http://idf", querySparqlUri: "/sparql",
-                dataServiceTimeout: Duration.ofSeconds(1))
+        new IDFSparqlService(webClient: client, splunkLogger: Mock(SplunkLogger), dataServiceTimeout: Duration.ofSeconds(1))
     }
 
-    def "the query is posted as plain text and the rows of the answer are returned"() {
+    def "the query is posted as plain text to the REST endpoint of the registered service on its port and the rows are returned"() {
         given:
         def service = serviceAnswering(HttpStatus.OK, '[{"fund":"A","nav":"100.25"},{"fund":"B","nav":"99"}]')
 
         expect:
-        service.querySparql(SPARQL) == [[fund: "A", nav: "100.25"], [fund: "B", nav: "99"]]
-        sent.url().toString() == "http://idf/sparql"
+        service.querySparql(IDF, SPARQL) == [[fund: "A", nav: "100.25"], [fund: "B", nav: "99"]]
+        sent.url().toString() == "http://idf:8089/sparql"
         sent.method().name() == "POST"
         sent.headers().getFirst("Content-Type") == MediaType.TEXT_PLAIN_VALUE
     }
 
     @Unroll
-    def "HTTP #status.value() of the IDF service is reported as a service that is not responding"() {
+    def "HTTP #status.value() of the IDF service is reported as the reason why the service is not responding"() {
         given:
         def service = serviceAnswering(status, body)
 
         when:
-        service.querySparql(SPARQL)
+        service.querySparql(IDF, SPARQL)
 
         then:
         def failure = thrown(ServiceUnavailableException)
@@ -59,9 +62,9 @@ class IDFSparqlServiceSpec extends Specification {
 
         where:
         status                         | body                || message
-        HttpStatus.SERVICE_UNAVAILABLE | "IDF is restarting" || "IDF service is not responding (HTTP 503: IDF is restarting)."
-        HttpStatus.BAD_GATEWAY         | ""                  || "IDF service is not responding (HTTP 502)."
-        HttpStatus.GATEWAY_TIMEOUT     | ""                  || "IDF service is not responding (HTTP 504)."
+        HttpStatus.SERVICE_UNAVAILABLE | "IDF is restarting" || "HTTP 503: IDF is restarting"
+        HttpStatus.BAD_GATEWAY         | ""                  || "HTTP 502"
+        HttpStatus.GATEWAY_TIMEOUT     | ""                  || "HTTP 504"
     }
 
     def "an IDF service that does not answer in time is reported instead of blocking the request"() {
@@ -69,23 +72,22 @@ class IDFSparqlServiceSpec extends Specification {
         def service = serviceReceiving(Mono.never())
 
         when:
-        service.querySparql(SPARQL)
+        service.querySparql(IDF, SPARQL)
 
         then:
         def failure = thrown(ServiceUnavailableException)
-        failure.message == "IDF service is not responding (no answer within 1 seconds)."
+        failure.message == "no answer within 1 seconds"
     }
 
-    def "an IDF service that cannot be reached is reported with the network reason"() {
+    def "an IDF service that cannot be reached is left to the caller, which can ask the next service of the domain"() {
         given:
         def service = serviceReceiving(Mono.error(new WebClientRequestException(new ConnectException("Connection refused"),
                 HttpMethod.POST, URI.create("http://idf/sparql"), new org.springframework.http.HttpHeaders())))
 
         when:
-        service.querySparql(SPARQL)
+        service.querySparql(IDF, SPARQL)
 
         then:
-        def failure = thrown(ServiceUnavailableException)
-        failure.message == "IDF service is not responding (Connection refused)."
+        thrown(WebClientRequestException)
     }
 }

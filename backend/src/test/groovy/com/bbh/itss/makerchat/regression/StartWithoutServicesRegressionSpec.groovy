@@ -23,7 +23,7 @@ class StartWithoutServicesRegressionSpec extends ApplicationSpecification {
         List<Map> status = null
         soon.eventually {
             status = getJson('/api/admin/services') as List<Map>
-            assert status.last().detail == "Not loaded from the IDF service yet (${ExternalServices.CLOSED_WITHOUT_ANSWER})"
+            assert status.last().detail == "Not loaded yet. IDF service is not responding (${ExternalServices.CLOSED_WITHOUT_ANSWER})."
         }
 
         then:

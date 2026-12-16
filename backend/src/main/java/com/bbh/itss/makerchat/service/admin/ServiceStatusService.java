@@ -2,9 +2,8 @@ package com.bbh.itss.makerchat.service.admin;
 
 import static com.bbh.itss.makerchat.utils.ErrorMessages.connectionFailure;
 
-import com.bbh.itss.makerchat.config.BackendProperties;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.ServiceStatus;
-import com.bbh.itss.makerchat.service.api.idf.IDFSparqlService;
+import com.bbh.itss.makerchat.entity.service.BackendService;
 import com.bbh.itss.makerchat.service.cron.RefreshDLPSecureDataJob;
 import com.bbh.itss.makerchat.service.exception.AiLabException;
 import java.sql.Connection;
@@ -27,7 +26,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
@@ -35,19 +33,15 @@ import reactor.core.scheduler.Schedulers;
 @Slf4j
 @Service
 public class ServiceStatusService {
-    static final String HEALTH_PATH = "/actuator/health";
     static final String DATABASE = "Audit database";
     static final String DLP_DICTIONARY = "DLP dictionary";
     private static final int FIRST_STATUS_OF_AN_UNAVAILABLE_SERVICE = 500;
 
     private final WebClient webClient;
     private final WebClient aiLabWebClient;
-    private final BackendProperties backends;
+    private final BackendServiceRegistry registry;
     private final DataSource dataSource;
     private final ObjectProvider<RefreshDLPSecureDataJob> dlpDictionaryJob;
-
-    @Value("${api.idf-service.baseUrl}")
-    private String idfBaseUrl;
 
     @Value("${api.ai-lab.url}")
     private String aiLabUrl;
@@ -61,36 +55,36 @@ public class ServiceStatusService {
     private final Map<String, LocalDateTime> lastResponses = new ConcurrentHashMap<>();
     private final Map<String, Boolean> lastResults = new ConcurrentHashMap<>();
     private List<ServiceStatus> latest;
+    private List<String> latestRegistered;
     private long latestCheckedAtNanos;
 
     public ServiceStatusService(@Qualifier("webClient") WebClient webClient,
                                 @Qualifier("aiLabWebClient") WebClient aiLabWebClient,
-                                BackendProperties backends, DataSource dataSource,
+                                BackendServiceRegistry registry, DataSource dataSource,
                                 ObjectProvider<RefreshDLPSecureDataJob> dlpDictionaryJob) {
         this.webClient = webClient;
         this.aiLabWebClient = aiLabWebClient;
-        this.backends = backends;
+        this.registry = registry;
         this.dataSource = dataSource;
         this.dlpDictionaryJob = dlpDictionaryJob;
     }
 
     public synchronized List<ServiceStatus> current() {
-        if (latest == null || System.nanoTime() - latestCheckedAtNanos >= reuseOfACheck.toNanos()) {
-            latest = check();
+        List<BackendService> services = registry.all();
+        List<String> registered = services.stream().map(service -> service.getServiceId() + " " + service.getName() + " " + healthAddress(service)).toList();
+        if (latest == null || !registered.equals(latestRegistered) || System.nanoTime() - latestCheckedAtNanos >= reuseOfACheck.toNanos()) {
+            latest = check(services);
+            latestRegistered = registered;
             latestCheckedAtNanos = System.nanoTime();
         }
         return latest;
     }
 
-    private List<ServiceStatus> check() {
+    private List<ServiceStatus> check(List<BackendService> services) {
         List<Mono<ServiceStatus>> checks = new ArrayList<>();
-        backends.getBackends().forEach((key, backend) -> {
-            if (!backend.getDomains().isEmpty()) {
-                checks.add(answerOf(webClient, "backend:" + key, backend.serviceName(), healthAddress(backend.getUrl())));
-            }
-        });
-        checks.add(answerOf(webClient, "idf", IDFSparqlService.SERVICE, healthAddress(idfBaseUrl)));
-        checks.add(answerOf(aiLabWebClient, "ai-lab", AiLabException.SERVICE, aiLabUrl));
+        services.forEach(service -> checks.add(answerOf(webClient, "service:" + service.getServiceId(), service.getName(),
+                healthAddress(service), service.getServiceId())));
+        checks.add(answerOf(aiLabWebClient, "ai-lab", AiLabException.SERVICE, aiLabUrl, null));
         checks.add(databaseAnswer());
 
         List<ServiceStatus> statuses = new ArrayList<>(Objects.requireNonNull(Flux.mergeSequential(checks).collectList().block()));
@@ -102,9 +96,9 @@ public class ServiceStatusService {
         return List.copyOf(statuses);
     }
 
-    private Mono<ServiceStatus> answerOf(WebClient client, String key, String name, String address) {
+    private Mono<ServiceStatus> answerOf(WebClient client, String key, String name, String address, Long serviceId) {
         if (!StringUtils.hasText(address)) {
-            return Mono.just(notResponding(key, name, address, "The address is not configured"));
+            return Mono.just(notResponding(key, name, address, "The address is not configured", serviceId));
         }
         return Mono.defer(() -> {
             long started = System.nanoTime();
@@ -112,9 +106,9 @@ public class ServiceStatusService {
                     .exchangeToMono(response -> response.releaseBody().thenReturn(response.statusCode().value()))
                     .timeout(answerTimeout)
                     .map(status -> status < FIRST_STATUS_OF_AN_UNAVAILABLE_SERVICE
-                            ? responding(key, name, address, started, "HTTP " + status)
-                            : notResponding(key, name, address, "HTTP " + status));
-        }).onErrorResume(failure -> Mono.just(notResponding(key, name, address, reason(failure))));
+                            ? responding(key, name, address, started, "HTTP " + status, serviceId)
+                            : notResponding(key, name, address, "HTTP " + status, serviceId));
+        }).onErrorResume(failure -> Mono.just(notResponding(key, name, address, reason(failure), serviceId)));
     }
 
     private Mono<ServiceStatus> databaseAnswer() {
@@ -123,8 +117,8 @@ public class ServiceStatusService {
             return Mono.fromCallable(this::databaseProduct)
                     .subscribeOn(Schedulers.boundedElastic())
                     .timeout(answerTimeout)
-                    .map(product -> responding("database", DATABASE, null, started, product));
-        }).onErrorResume(failure -> Mono.just(notResponding("database", DATABASE, null, reason(failure))));
+                    .map(product -> responding("database", DATABASE, null, started, product, null));
+        }).onErrorResume(failure -> Mono.just(notResponding("database", DATABASE, null, reason(failure), null)));
     }
 
     private String databaseProduct() throws SQLException {
@@ -140,19 +134,19 @@ public class ServiceStatusService {
     private ServiceStatus dlpDictionary(RefreshDLPSecureDataJob dictionary) {
         LocalDateTime loaded = dictionary.getLastRefreshed();
         String detail = loaded != null ? dictionary.getEntries() + " entries"
-                : "Not loaded from the IDF service yet" + (dictionary.getLastFailure() == null ? "" : " (" + dictionary.getLastFailure() + ")");
-        return new ServiceStatus("dlp-dictionary", DLP_DICTIONARY, null, loaded != null, LocalDateTime.now(), loaded, null, detail);
+                : "Not loaded yet" + (dictionary.getLastFailure() == null ? "" : ". " + dictionary.getLastFailure());
+        return new ServiceStatus("dlp-dictionary", DLP_DICTIONARY, null, loaded != null, LocalDateTime.now(), loaded, null, detail, null);
     }
 
-    private ServiceStatus responding(String key, String name, String address, long startedNanos, String detail) {
+    private ServiceStatus responding(String key, String name, String address, long startedNanos, String detail, Long serviceId) {
         LocalDateTime now = LocalDateTime.now();
         lastResponses.put(key, now);
         return new ServiceStatus(key, name, address, true, now, now,
-                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos), detail);
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos), detail, serviceId);
     }
 
-    private ServiceStatus notResponding(String key, String name, String address, String reason) {
-        return new ServiceStatus(key, name, address, false, LocalDateTime.now(), lastResponses.get(key), null, reason);
+    private ServiceStatus notResponding(String key, String name, String address, String reason, Long serviceId) {
+        return new ServiceStatus(key, name, address, false, LocalDateTime.now(), lastResponses.get(key), null, reason, serviceId);
     }
 
     private String reason(Throwable failure) {
@@ -170,15 +164,11 @@ public class ServiceStatusService {
         }
     }
 
-    static String healthAddress(String serviceAddress) {
-        if (!StringUtils.hasText(serviceAddress)) {
-            return null;
-        }
+    private static String healthAddress(BackendService service) {
         try {
-            return UriComponentsBuilder.fromUriString(serviceAddress).replacePath(HEALTH_PATH).replaceQuery(null)
-                    .fragment(null).userInfo(null).build().toUriString();
+            return service.health();
         } catch (IllegalArgumentException malformed) {
-            return serviceAddress;
+            return service.getHealthUrl();
         }
     }
 }

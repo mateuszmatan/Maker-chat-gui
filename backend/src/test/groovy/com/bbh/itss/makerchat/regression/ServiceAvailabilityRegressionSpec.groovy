@@ -52,7 +52,8 @@ class ServiceAvailabilityRegressionSpec extends ApplicationSpecification {
 
         then:
         status*.name == SERVICES
-        status*.key == ['backend:kdb', 'idf', 'ai-lab', 'database', 'dlp-dictionary']
+        status*.key.drop(2) == ['ai-lab', 'database', 'dlp-dictionary']
+        status*.key.take(2) == status*.serviceId.take(2).collect { "service:${it}".toString() }
         status*.address == ["${services.baseUrl}${HEALTH_PATH}", "${services.baseUrl}${HEALTH_PATH}",
                             "${services.baseUrl}${AI_LAB_PATH}", null, null]
         status*.detail.take(3) == ['HTTP 200', 'HTTP 200', 'HTTP 405']

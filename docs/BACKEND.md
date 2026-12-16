@@ -5,7 +5,7 @@
 | **Document** | Backend guide |
 | **Application** | `maker-chat-gui` (AIden), module `backend` |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 15 December 2026 |
+| **Last updated** | 16 December 2026 |
 
 ## 1. Scope
 
@@ -16,12 +16,12 @@ This guide describes the application server of AIden: its structure, the rules i
 The application server is a Spring Boot application packaged as an executable WAR. It
 
 - serves the Angular application and the REST API under `/api`,
-- runs the chat flow: it registers every question, obtains SQL from AI Lab, checks the SQL, has the data service of the domain execute it and returns the result,
-- owns the audit database with the event log and the prompt versions,
-- provides the Admin panel and the GPM view with their data: prompt administration, metrics, event list and event details,
+- runs the chat flow: it registers every question, obtains SQL from AI Lab, checks the SQL, has a backend service of the domain execute it and returns the result,
+- owns the audit database with the event log, the prompt versions and the registry of backend services,
+- provides the Admin panel and the GPM view with their data: prompt administration, metrics, registration of backend services, event list and event details,
 - reports the status of the services it calls and of the audit database.
 
-The data services stay thin. They execute SQL and report their own duration; they hold no prompts, no users and no audit data.
+The data services stay thin. They execute SQL and report their own duration; they hold no prompts, no users and no audit data. They are registered in the Admin panel, not in the configuration of the application server, see section 5.
 
 The application server starts and stays in operation when a data service, IDF or AI Lab is not running, see section 14.
 
@@ -33,16 +33,16 @@ All production code is in the package `com.bbh.itss.makerchat` under `backend/sr
 
 | Package | Content |
 |---|---|
-| `config` | Web configuration, security filter chain, access rules by path (`AccessConfig`), registry of data services (`BackendProperties`), HTTP clients |
+| `config` | Web configuration, security filter chain, access rules by path (`AccessConfig`), HTTP clients |
 | `config.db` | Data source, JPA configuration, the start-up check of the audit tables (`DbSchemaDiagnostics`) and the embedded database of the profile `local` (`EmbeddedAuditDatabaseConfig`) |
 | `controller` | REST controllers of the chat functions: chat, chat history, export, feedback, user information |
 | `controller.admin` | REST controllers of the Admin panel (`AdminController`) and of the GPM view (`GpmController`) |
 | `controller.advice` | Error responses of the admin, GPM and feedback operations |
 | `dto` | Request and response types. `dto.admin.AdminDtos` holds the types of the Admin panel and of the GPM view as records. |
-| `entity` | JPA entities of the audit database |
+| `entity` | JPA entities of the audit database. `entity.service` holds the registered backend service (`BackendService`), its type (`BackendServiceType`) and the rules for its addresses (`ServiceAddress`). |
 | `repository` | Spring Data repositories |
 | `service` | Chat flow (`ChatRequestService`), audit (`ChatAuditService`), history, export, feedback, users and domains |
-| `service.admin` | Permissions (`AccessService`), prompt versions (`PromptAdminService`), event list, metrics and event details (`EventLogService`, `EventPath`), status of the services (`ServiceStatusService`) |
+| `service.admin` | Permissions (`AccessService`), prompt versions (`PromptAdminService`), registry of backend services (`BackendServiceRegistry`), event list, metrics and event details (`EventLogService`, `EventPath`), status of the services (`ServiceStatusService`) |
 | `service.api` | Clients of AI Lab (`ai_lab`), of the data services (`kdb`) and of IDF (`idf`) |
 | `service.cron` | Loading and scheduled refresh of the dictionary of sensitive terms (`RefreshDLPSecureDataJob`) |
 | `service.exception` | Exceptions of the chat flow |
@@ -51,7 +51,7 @@ All production code is in the package `com.bbh.itss.makerchat` under `backend/sr
 
 | Source set | Content |
 |---|---|
-| `backend/src/main/resources` | `application.yaml`, the profile files and `db/sample-data.sql`, the sample data of the embedded database |
+| `backend/src/main/resources` | `application.yaml`, the profile files, the database changelog `db/changelog` and `db/sample-data.sql`, the sample data of the embedded database |
 | `backend/src/test/groovy` | Spock specifications, see the [testing guide](TESTING.md) |
 
 ## 4. Chat flow
@@ -61,12 +61,12 @@ The path of a question through all components, with the time of every step, is d
 | Step | Class | What it does |
 |---|---|---|
 | Register the event | `ChatAuditService` | Creates the row in `FCT_EVENT_LOG` with a request identifier and the request timestamp. A first question opens a chat group; a follow-up question is added to its group. |
-| Select the route | `ChatRequestService`, `BackendProperties` | A domain with a registered data service takes the AI Lab route. The Fund Accounting domain is answered from prepared queries through IDF. Any other domain receives the message that no information is available. |
+| Select the route | `ChatRequestService`, `BackendServiceRegistry` | A domain with a registered SQL data service takes the AI Lab route. A domain with registered IDF services only is answered from prepared queries through IDF. A domain without a registered service receives the message that no backend service is registered, see section 5. |
 | Select the prompt | `ChatRequestService`, `PromptAdminService.promptText` | The number of the active prompt version of the domain is read once and stored with the event before the question is sent. The text of that version goes to AI Lab. If no text is stored for it, the prompt built into `AIService` is used. |
 | Generate SQL | `AIService`, `AIApiService` | One call to AI Lab with the question and the system prompt. Failures are classified, see section 4.2. |
 | Check the SQL | `KdbSqlValidator` | A `SELECT` statement only, no data-modifying key word, no unresolved placeholder, no construct the database does not support. SQL that fails the check is not sent. |
-| Execute the SQL | `KDBSqlService` | Sends the SQL to the data service of the domain, see section 5 |
-| Record the result | `ChatAuditService` | Stores the answer or the error message and the timestamps of every stage |
+| Execute the SQL | `KDBSqlService` | Sends the SQL to the data services of the domain in turn until one answers, see section 5 |
+| Record the result | `ChatAuditService` | Stores the answer or the error message, the timestamps of every stage and the name of the backend service that answered or was asked last |
 | Answer | `ChatRequestService` | Returns the first rows of the result, the SQL and the identifiers of the event and of the chat group |
 
 ### 4.1 Outcome of a request
@@ -82,10 +82,11 @@ A request that reaches the chat flow is answered with HTTP 200. The field `messa
 | AI Lab is not responding | `AI Lab is not responding (<reason>).` |
 | AI Lab answers with an error | `Error occurred while generating the SQL query: <reason>` |
 | The SQL fails the check | `The generated SQL was not sent to KDB. <reason>`, together with the SQL |
-| The data service is not responding | `<name> service is not responding (<reason>).`, together with the SQL. `<name>` is the label of the data service, for example `KDB service is not responding (Connection refused).` |
-| The data service or the database reports an error | `Error occurred during execution in KDB: <reason>`, together with the SQL |
-| IDF is not responding | `IDF service is not responding (<reason>).` |
-| No information for the domain or the question | `Sorry, I don’t have any information on that topic right now.` |
+| No data service of the domain responds | `<name> is not responding (<reason>).` for every data service of the domain, together with the SQL. `<name>` is the registered name, for example `KDB service is not responding (Connection refused). KDB service standby is not responding (Connection refused).` |
+| A data service or its database reports an error | `Error occurred during execution in KDB: <reason>`, together with the SQL |
+| No IDF service of the domain responds | `<name> is not responding (<reason>).` for every IDF service of the domain |
+| No backend service is registered for the domain | `No backend service is registered for this domain. An administrator can add one in the Admin panel under Services.` |
+| No prepared query for the question | `Sorry, I don’t have any information on that topic right now.` |
 | The request cannot be prepared | `Sorry, it looks like something went wrong during answer generation. (reference: Event ID <id>)` |
 
 A service is not responding when it cannot be reached, when it does not answer within its time limit, or when it answers with HTTP 502, 503 or 504; for AI Lab also with HTTP 408. The reason names the cause in a few words, for example `Connection refused`, `Unknown host`, `no answer within 120 seconds` or `HTTP 503`. `ErrorMessages.notResponding` builds the message and `ErrorMessages.connectionFailure` the reason of a failed connection, so the wording is the same for every service.
@@ -109,20 +110,26 @@ A service is not responding when it cannot be reached, when it does not answer w
 
 The categories `CONNECTION`, `TIMEOUT` and `UNAVAILABLE` mean that AI Lab is not responding. The user then receives the message `AI Lab is not responding (<reason>).` of section 4.1. For every other category the message starts with `Error occurred while generating the SQL query:`.
 
-## 5. Data services
+## 5. Backend services
 
-There is one data service per database. `BackendProperties` reads the registry from the configuration:
+The backend services answer the questions of the domains. They are registered at run time in the section Services of the Admin panel, or through the API, and stored in the table `DIM_BACKEND_SERVICE`. The configuration files of the application server hold no addresses of backend services.
 
-```yaml
-api:
-  backends:
-    kdb:
-      label: KDB
-      url: <address of the query operation>
-      domains: [2]
-```
+| Type | `BackendServiceType` | Receives | Used for |
+|---|---|---|---|
+| SQL data service | `SQL` | The SQL that AI Lab generated, as described in section 5.1 | Domains with the AI Lab route |
+| IDF service | `IDF` | Prepared SPARQL queries, and the request for the dictionary of sensitive terms | Domains with prepared queries, and the dictionary of section 10 |
 
-`forDomain(domainId)` returns the data service of a domain, `labelFor(domainId)` its name for the GPM view and the Admin panel. How to register a further data service is described in the [installation and deployment guide](SETUP.md), section 4.3.
+`BackendServiceRegistry` keeps the registry:
+
+| Method | Purpose |
+|---|---|
+| `list`, `add`, `edit`, `delete` | The operations of the Admin panel. `add` and `edit` check the name, the domain and both addresses, see section 5.3, and record the LAN ID of the administrator and the time. |
+| `forDomain(domainId, type)` | The services of one type for a domain, in the order in which they were registered, see section 5.4 |
+| `ofType(type)` | All services of one type, for the dictionary of sensitive terms |
+| `all` | All services, for the status of section 14.2 |
+| `labelFor(domainId)` | The names of the services of a domain, for the Admin panel and for events recorded before the registry |
+
+Every change is read with the next question. There is no cache, so a change needs no restart.
 
 ### 5.1 Contract of a data service
 
@@ -130,7 +137,7 @@ Every data service offers the same operation, so that the application server can
 
 | Item | Value |
 |---|---|
-| Request | `POST` to the configured address. The body is the SQL statement as plain text. |
+| Request | `POST` to the registered REST endpoint address with the port of the service. The body is the SQL statement as plain text. |
 | Header `X-Request-Id` | The request identifier of the event. The data service returns it as `traceId` and writes it to its log. |
 | Response | JSON with the fields below, for success and for failure |
 | Failure | HTTP 500 with the field `error` set |
@@ -150,9 +157,28 @@ The recommended address of the operation is `/api/<database>/query`, as in Maker
 
 ### 5.2 Behaviour of the client
 
-- The application server waits at most `api.data-service-timeout` for an answer. A time-out, a failed connection and HTTP 502, 503 or 504 end the request with the message that the service is not responding. Every other error status ends it with the error message of the data service. The messages are listed in section 4.1; the generated SQL is still returned to the user.
+- The application server waits at most `api.data-service-timeout` for an answer. A time-out, a failed connection and HTTP 502, 503 or 504 mean that the service is not responding; the next service of the domain is then asked. Every other error status ends the request with the error message of the data service. The messages are listed in section 4.1; the generated SQL is still returned to the user.
 - An answer larger than 16 MB is refused.
 - The time reported in `durationMs` and the round trip measured by the application server are both recorded. Their difference is shown in the GPM view as the time on the connection.
+
+### 5.3 Addresses of a backend service
+
+| Field | Rule (`ServiceAddress`) |
+|---|---|
+| REST endpoint address | `http://` or `https://` with a host, without user name, password or fragment. The port of the service is applied to it (`BackendService.endpoint()`). An address that names another port than the field `port` is rejected with HTTP 400. |
+| Health endpoint address | A path is resolved against the scheme, host and port of the REST endpoint. A complete address follows the same rules as the REST endpoint; when it names a port it keeps it, for example for a management port, otherwise it receives the port of the service (`BackendService.health()`). |
+| Name | Unique without regard to case, at most 100 characters. A taken name is rejected with HTTP 409. |
+
+### 5.4 Several services in one domain
+
+Several services of one type can serve a domain. `ChatRequestService` asks them in the order in which they were registered:
+
+1. The service is asked. Its name is set on the event before the call.
+2. When it does not respond (no connection, time-out, HTTP 502, 503 or 504), its message `<name> is not responding (<reason>).` is kept and the next service is asked.
+3. Any other answer is final: a result table, and also an error of the data service or of its database. A database error is not repeated at the next service.
+4. When no service responds, the kept messages are joined with a space and become the answer of the question.
+
+The event stores the name of the service that answered, or of the last service that was asked, in `FCT_EVENT_LOG.BACKEND_SERVICE_NAME`. The GPM view uses it for the stage and the participants of the backend, see section 9.
 
 ## 6. Permissions and access rules
 
@@ -183,11 +209,12 @@ A rule for a new restricted area is added in `AccessConfig` as one further line 
 
 ## 7. Audit database
 
-The application server reads and writes the following tables. It does not create or alter them; schema changes are made in the database first.
+The application server reads and writes the following tables. It does not create or alter them in the environments; the database changelog describes the schema, see section 7.1.
 
 | Table | Entity | Content |
 |---|---|---|
-| `FCT_EVENT_LOG` | `Event` | One row per question: request and session identifier, user, chat group, question, answer of the model, executed SQL, final answer or error message, the prompt version that was active, and the timestamps of the stages |
+| `FCT_EVENT_LOG` | `Event` | One row per question: request and session identifier, user, chat group, question, answer of the model, executed SQL, final answer or error message, the prompt version that was active, the name of the backend service (`BACKEND_SERVICE_NAME`) and the timestamps of the stages |
+| `DIM_BACKEND_SERVICE` | `BackendService` | One row per registered backend service: name, type, domain, REST endpoint address, health endpoint address, port, and who registered and last changed it, with the times |
 | `DIM_CHAT_GROUP` | `ChatGroup` | One row per conversation: user, domain, name |
 | `DIM_CONFIGURATION_LIST` | `Config` | Prompt versions: domain, version number, system prompt, and the files of the configuration |
 | `DIM_DOMAIN_REGISTRY` | `DomainRegistry` | Domains with their display name and the number of the active version |
@@ -200,7 +227,18 @@ The application server reads and writes the following tables. It does not create
 
 The timestamps of an event are `REQUEST_TIMESTAMP`, `REQUEST_TO_LLM_TIMESTAMP`, `RESPONSE_FROM_LLM_TIMESTAMP`, `SQL_EXECUTION_TIMESTAMP`, `SQL_RESPONSE_TIMESTAMP` and `RESPONSE_TIMESTAMP`. The spans between them are explained in [Architecture and request flow](ARCHITECTURE.md), section "Timing".
 
-The Admin panel and the GPM view were built on the existing tables. They need no additional table or column.
+The service registry added the table `DIM_BACKEND_SERVICE` and the column `FCT_EVENT_LOG.BACKEND_SERVICE_NAME`. The other functions of the Admin panel and of the GPM view use the existing tables.
+
+### 7.1 Database changelog
+
+The schema is described by the Liquibase changelog `db/changelog/db.changelog-master.yaml`:
+
+| File | Content | Database |
+|---|---|---|
+| `001-audit-schema-of-the-embedded-database.yaml` | The eleven tables that existed before the registry, as they are in the Oracle schema | H2 only (`dbms: h2`), so that the embedded database has the same tables |
+| `002-backend-service-registry.yaml` | `DIM_BACKEND_SERVICE` with the primary key, the unique name and an index on the domain; the column `BACKEND_SERVICE_NAME` of `FCT_EVENT_LOG` | Every database |
+
+A further change of the schema is added as a new file with new change sets; an applied change set is never edited. The changelog is applied at start-up in two cases only. For the embedded database, `EmbeddedAuditDatabaseConfig` applies it whatever the settings, so the profile `local` always has its tables. For any other database, Liquibase runs only when `spring.liquibase.enabled` is set to `true`, which is `false` in `application.yaml` and is set by the tests that use the configuration of Spring Boot. In the environments the changelog is applied by an account that may change the schema, as described in the [installation and deployment guide](SETUP.md), section 4.7. With the embedded database, Hibernate validates the entities against the tables that Liquibase created (`hibernate.hbm2ddl.auto=validate`), so a difference between the entities and the changelog stops the start.
 
 ## 8. Prompt versions
 
@@ -224,7 +262,7 @@ An event refers to a prompt version by the domain of its chat group and the vers
 
 - **Event list.** One native query with the filters LAN ID, text of the prompt, period and "failed only", with sorting and paging in the database. Without a period it covers the last 30 days.
 - **Failed.** An event counts as failed when its final answer is not a data table, that is when the stored answer is missing or is a message. The event list returns the first 200 characters of that message as `failure`, so the GPM view shows the reason without opening the event.
-- **Event details.** `EventPath` derives the communication path of one event from its row: every message between the business user, the browser, the application server, AI Lab, the data service and the database, with its result, its time where one was measured and the details that explain a failure. The stages of the pipeline are sums over the steps of the path. A result table is cut to its first 50 rows.
+- **Event details.** `EventPath` derives the communication path of one event from its row: every message between the business user, the browser, the application server, AI Lab, the backend service and the database, with its result, its time where one was measured and the details that explain a failure. The backend service is named by `BACKEND_SERVICE_NAME` of the event; for events recorded before the registry, by the names of the data services of the domain or as `IDF`. A question in a domain without a registered service ends at the step "Registers the event and looks for a backend service of the domain". The stages of the pipeline are sums over the steps of the path. A result table is cut to its first 50 rows.
 - **Metrics.** Prompts, failures, failure percentage and the 95th percentile of the total time, in total, per day, per user and per domain, and the 95th percentile of the AI Lab round trip and of the data service round trip. The 95th percentile is the value at the position `ceil(0.95 × n)` of the sorted times. One request evaluates at most the 100,000 most recent events of the period.
 
 ## 10. Other components
@@ -236,7 +274,7 @@ An event refers to a prompt version by the domain of its chat group and the vers
 | Chat history | `ChatHistoryService` returns the conversations of the signed-in user and the events of one conversation. |
 | Export | `ExportService` writes all rows of a stored result as CSV or as an Excel workbook. Text that represents a number or a date becomes a numeric or date cell in Excel. |
 | Feedback | `ResponseFeedbackService` stores one rating per event. A second rating is answered with HTTP 409. |
-| Sensitive terms | `RefreshDLPSecureDataJob` loads a dictionary of sensitive terms from IDF through `DlpSpringService`: in the background once the application server has started, and by a job scheduled for every full hour. The start-up does not wait for IDF. Until IDF has answered, the dictionary holds only the term built into the application, and the request is repeated every 60 seconds. The dictionary feeds the BBH data loss prevention library. The chat flow does not call the library at present. |
+| Sensitive terms | `RefreshDLPSecureDataJob` loads a dictionary of sensitive terms through `DlpSpringService` and `IDFSensitiveDataService`: in the background once the application server has started, and by a job scheduled for every full hour. `IDFSensitiveDataService` asks the registered IDF services in the order of their registration at the path `api.idf-service.endpoint.querySensitiveData` of their host and port, until one answers. The start-up does not wait for IDF. Until an IDF service has answered, or while none is registered, the dictionary holds only the term built into the application, and the request is repeated every 60 seconds. The dictionary feeds the BBH data loss prevention library. The chat flow does not call the library at present. |
 
 ## 11. Error responses
 
@@ -270,28 +308,27 @@ The application server needs its own configuration and the audit database to sta
 
 | Dependency | At start-up | While running |
 |---|---|---|
-| Audit database | Required. With Oracle, the password is read from the BBH password store and the tables must exist. With the embedded database, the tables and the sample data are created in the memory of the process, see section 14.3. | Every request reads and writes audit data |
-| Data services | Not called | Called for every question of their domains |
-| AI Lab | Not called | Called for every question of a domain with a data service |
-| IDF | Not called by the start-up. The dictionary of sensitive terms is requested in the background once the application server is ready, see section 10. | Called for the prepared queries of the Fund Accounting domain |
+| Audit database | Required. With Oracle, the password is read from the BBH password store and the tables must exist, including the changes of the changelog. With the embedded database, Liquibase creates the tables and the sample data is loaded in the memory of the process, see section 14.3. | Every request reads and writes audit data |
+| SQL data services | Not called | Called for every question of their domains |
+| AI Lab | Not called | Called for every question of a domain with a SQL data service |
+| IDF services | Not called by the start-up. The dictionary of sensitive terms is requested in the background once the application server is ready, see section 10. | Called for the prepared queries of their domains |
 
-A service that is not responding affects only the questions that need it. Such a question ends with the message of section 4.1, and the event is recorded as failed with that message. No replacement service and no separate configuration takes the place of a service that is not running.
+A service that is not responding affects only the questions that need it. When another service of the same type is registered for the domain, it is asked next, see section 5.4. Otherwise the question ends with the message of section 4.1, and the event is recorded as failed with that message. No stand-in and no separate configuration takes the place of a service that is not running.
 
 ### 14.2 Status of the services
 
-`ServiceStatusService.current()` returns one row for every data service that serves a domain, for IDF, for AI Lab, for the audit database and for the dictionary of sensitive terms. `AdminController` serves the rows at `/api/admin/services` and `GpmController` at `/api/gpm/services`.
+`ServiceStatusService.current()` returns one row for every registered backend service, then one each for AI Lab, the audit database and the dictionary of sensitive terms. `AdminController` serves the rows at `/api/admin/services` and `GpmController` at `/api/gpm/services`.
 
 | Row | Key | Check |
 |---|---|---|
-| Data service | `backend:<name>` | `GET` on the path `/actuator/health` of the host of the configured address |
-| IDF service | `idf` | `GET` on the path `/actuator/health` of the host of `api.idf-service.baseUrl` |
+| Backend service | `service:<id>` | `GET` on the health endpoint address of the service (`BackendService.health()`); the row carries the identifier of the service as `serviceId` |
 | AI Lab | `ai-lab` | `GET` on `api.ai-lab.url` with the HTTP client of the AI Lab calls |
 | Audit database | `database` | A connection is opened and validated; the detail names the database product and its version |
 | DLP dictionary | `dlp-dictionary` | Up once `RefreshDLPSecureDataJob` has loaded the dictionary; the detail gives the number of entries, or the reason of the last failed request |
 
 - A service is up when it answers with an HTTP status below 500 within `api.status-check-timeout`. The check establishes that the service is reached and answers; it sends no question and no SQL.
 - The services are asked at the same time, so one check takes at most the time limit of a single service.
-- A check is made when the status is requested. Its result is reused for `api.status-check-reuse`, so several users who watch the status cause one check.
+- A check is made when the status is requested. Its result is reused for `api.status-check-reuse`, so several users who watch the status cause one check. A registration, a change of a name or of a health address, or a removal causes a new check at the next request.
 - The time of the last response of every row is kept in memory since the start. A change between up and not responding is written to the log with the prefix `[SERVICE-STATUS]`.
 
 ### 14.3 Embedded audit database
@@ -300,8 +337,9 @@ The audit database is embedded when `db.audit.url` starts with `jdbc:h2:mem:` (`
 
 | Class | Behaviour for the embedded database |
 |---|---|
-| `EmbeddedAuditDatabaseConfig` | Provides the data source in place of `DataSourceConfig`, which is then not created, so the BBH password store is not read. After the tables exist it runs `db/sample-data.sql` and assigns the conversations of the sample user `LOCAL01` to the user of `auth2.properties.userProfile.webId`. |
-| `JpaConfig` | Has Hibernate create the tables from the entities |
+| `EmbeddedAuditDatabaseConfig` | Provides the data source in place of `DataSourceConfig`, which is then not created, so the BBH password store is not read. After the tables exist it runs `db/sample-data.sql`, which also registers sample backend services on `localhost`, and assigns the conversations of the sample user `LOCAL01` to the user of `auth2.properties.userProfile.webId`. |
+| `EmbeddedAuditDatabaseConfig`, Liquibase | Creates the tables from the changelog of section 7.1 before the persistence layer starts. Its bean `liquibase` exists for the embedded database only and is independent of `spring.liquibase.enabled`. |
+| `JpaConfig` | Has Hibernate validate the entities against the tables |
 | `DbSchemaDiagnostics` | Checks the tables as for Oracle and leaves out the query of the Oracle session context |
 
-Both the creation of tables and the script are bound to the URL prefix of the embedded database. With any other URL the application server behaves as described in section 7 and changes no database object. H2 is a development dependency of the build (`developmentOnly`) and is not part of the WAR; see the [installation and deployment guide](SETUP.md), section 5.
+The script is bound to the URL prefix of the embedded database, and the change sets of the existing tables to H2. With any other URL the application server behaves as described in section 7 and changes no database object unless `spring.liquibase.enabled` is set to `true`. H2 is a development dependency of the build (`developmentOnly`) and is not part of the WAR; see the [installation and deployment guide](SETUP.md), section 5.

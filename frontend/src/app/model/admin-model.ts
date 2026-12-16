@@ -130,6 +130,35 @@ export interface ServiceStatus {
     lastResponse: string | null;
     responseMs: number | null;
     detail: string | null;
+    serviceId: number | null;
+}
+
+export type BackendServiceType = 'SQL' | 'IDF';
+
+export interface BackendService {
+    id: number;
+    name: string;
+    type: BackendServiceType;
+    domainId: number;
+    domainName: string | null;
+    endpointUrl: string;
+    healthUrl: string;
+    port: number;
+    endpoint: string;
+    health: string;
+    createdBy: string | null;
+    createdTimestamp: string | null;
+    updatedBy: string | null;
+    updatedTimestamp: string | null;
+}
+
+export interface BackendServiceRequest {
+    name: string;
+    type: BackendServiceType;
+    domainId: number;
+    endpointUrl: string;
+    healthUrl: string;
+    port: number;
 }
 
 export interface EventQuery {

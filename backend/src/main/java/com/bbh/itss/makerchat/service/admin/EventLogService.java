@@ -3,7 +3,6 @@ package com.bbh.itss.makerchat.service.admin;
 import static com.bbh.itss.makerchat.service.admin.EventPath.millis;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
-import com.bbh.itss.makerchat.config.BackendProperties;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.Bucket;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.EventDetails;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.EventRow;
@@ -11,6 +10,7 @@ import com.bbh.itss.makerchat.dto.admin.AdminDtos.Hop;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.Metrics;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.PageResult;
 import com.bbh.itss.makerchat.entity.Event;
+import com.bbh.itss.makerchat.entity.service.BackendServiceType;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -73,7 +74,7 @@ public class EventLogService {
     @PersistenceContext
     private EntityManager em;
 
-    private final BackendProperties backends;
+    private final BackendServiceRegistry registry;
     private final ObjectMapper objectMapper;
 
     @Transactional(readOnly = true)
@@ -107,7 +108,9 @@ public class EventLogService {
         String lanId = em.createQuery("select u.userLanId from UserProfile u where u.userId = :id", String.class)
                 .setParameter("id", e.getUserId()).getResultStream().findFirst().orElse(null);
         String response = e.getResponseMessage();
-        String backend = backends.labelFor(domainId);
+        boolean prepared = e.getFinalSparql() != null;
+        String backend = Optional.ofNullable(e.getBackendServiceName())
+                .orElseGet(() -> prepared ? null : registry.labelFor(domainId, BackendServiceType.SQL));
 
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("eventId", e.getEventId());
@@ -118,7 +121,7 @@ public class EventLogService {
         metadata.put("chatGroupId", e.getChatGroup() == null ? null : e.getChatGroup().getGroupId());
         metadata.put("promptVersion", e.getActiveConfigVersion());
 
-        List<Hop> path = EventPath.of(e, backend != null, metadata,
+        List<Hop> path = EventPath.of(e, backend != null && !prepared, metadata,
                 isDataTable(response) ? tableDetails(e.getSqlExecuted(), response) : Map.of());
         return new EventDetails(new EventRow(e.getEventId(), lanId, e.getRequestTimestamp(), promptStart(e.getRequestMessage()),
                 domainId, !isDataTable(response), millis(e.getRequestTimestamp(), e.getResponseTimestamp()), failure(response)),

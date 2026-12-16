@@ -22,19 +22,6 @@ auth2:
 api:
   fund-accounting:
     domainId: 1
-  kdb-service:
-    baseUrl: http://maker-chat-service-kdb:80
-    endpoint:
-      querySql: /api/kdb/query
-  idf-service:
-    baseUrl: http://maker-chat-service:80
-    endpoint:
-      querySparql: /api/query
-      querySensitiveData: /api/query/sensitive
-      getOntologyFiles: /api/ontology/files
-    retry:
-      maxRetries: 20
-      delayMS: 15000
   ai-lab:
     url: todo
     token: todo

@@ -92,6 +92,7 @@ public class ChatAuditService {
         eventRepository.findByEventId(source.getEventId()).ifPresent(event -> eventRepository.save(event
                 .setActiveConfigVersion(source.getActiveConfigVersion())
                 .setUserDomainMapId(source.getUserDomainMapId())
+                .setBackendServiceName(source.getBackendServiceName())
                 .setRequestToLLMTimestamp(source.getRequestToLLMTimestamp())
                 .setSqlExecutionTimestamp(source.getSqlExecutionTimestamp())
                 .setSqlResponseTimestamp(source.getSqlResponseTimestamp())));

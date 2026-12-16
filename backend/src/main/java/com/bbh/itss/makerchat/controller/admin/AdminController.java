@@ -1,10 +1,13 @@
 package com.bbh.itss.makerchat.controller.admin;
 
+import com.bbh.itss.makerchat.dto.admin.AdminDtos.BackendServiceInfo;
+import com.bbh.itss.makerchat.dto.admin.AdminDtos.BackendServiceRequest;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.DomainInfo;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.Metrics;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.PromptRequest;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.PromptVersion;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.ServiceStatus;
+import com.bbh.itss.makerchat.service.admin.BackendServiceRegistry;
 import com.bbh.itss.makerchat.service.admin.EventLogService;
 import com.bbh.itss.makerchat.service.admin.PromptAdminService;
 import com.bbh.itss.makerchat.service.admin.ServiceStatusService;
@@ -14,6 +17,7 @@ import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.format.annotation.DateTimeFormat.ISO;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -24,9 +28,10 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "Admin panel", description = "Prompt versions, prompt metrics and the status of the services. Admin permission required.")
+@Tag(name = "Admin panel", description = "Prompt versions, prompt metrics, the backend services and their status. Admin permission required.")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/admin")
@@ -34,8 +39,9 @@ public class AdminController {
     private final PromptAdminService prompts;
     private final EventLogService events;
     private final ServiceStatusService services;
+    private final BackendServiceRegistry registry;
 
-    @Operation(summary = "Domains (business services) with their active prompt version and data backend")
+    @Operation(summary = "Domains (business services) with their active prompt version and the names of their backend services")
     @GetMapping("/domains")
     public List<DomainInfo> domains() {
         return prompts.domains();
@@ -85,5 +91,32 @@ public class AdminController {
     @GetMapping("/services")
     public List<ServiceStatus> services() {
         return services.current();
+    }
+
+    @Operation(summary = "Backend services the chat sends queries to, ordered by domain and by the order in which they were added")
+    @GetMapping("/backend-services")
+    public List<BackendServiceInfo> backendServices() {
+        return registry.list();
+    }
+
+    @Operation(summary = "Add a backend service to a domain",
+            description = "The service takes queries at once. Several services can serve one domain; they are asked in the order"
+                    + " in which they were added, and the next one is asked when a service does not respond.")
+    @PostMapping("/backend-services")
+    @ResponseStatus(HttpStatus.CREATED)
+    public BackendServiceInfo addBackendService(@Valid @RequestBody BackendServiceRequest request) {
+        return registry.add(request);
+    }
+
+    @Operation(summary = "Change a backend service")
+    @PutMapping("/backend-services/{id}")
+    public BackendServiceInfo editBackendService(@PathVariable Long id, @Valid @RequestBody BackendServiceRequest request) {
+        return registry.edit(id, request);
+    }
+
+    @Operation(summary = "Remove a backend service", description = "Events keep the name of the service that answered them.")
+    @DeleteMapping("/backend-services/{id}")
+    public void deleteBackendService(@PathVariable Long id) {
+        registry.delete(id);
     }
 }

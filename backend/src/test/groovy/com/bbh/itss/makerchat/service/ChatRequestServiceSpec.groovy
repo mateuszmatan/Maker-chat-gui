@@ -1,13 +1,15 @@
 package com.bbh.itss.makerchat.service
 
-import com.bbh.itss.makerchat.config.BackendProperties
 import com.bbh.itss.makerchat.dto.ChatRequest
 import com.bbh.itss.makerchat.dto.results.ChatResultCode
 import com.bbh.itss.makerchat.entity.Event
 import com.bbh.itss.makerchat.entity.chat.ChatGroup
+import com.bbh.itss.makerchat.entity.service.BackendService
+import com.bbh.itss.makerchat.entity.service.BackendServiceType
 import com.bbh.itss.makerchat.entity.user.UserProfile
 import com.bbh.itss.makerchat.entity.user.domain.DomainRegistry
 import com.bbh.itss.makerchat.repository.DomainRegistryRepository
+import com.bbh.itss.makerchat.service.admin.BackendServiceRegistry
 import com.bbh.itss.makerchat.service.api.ai_lab.AIService
 import com.bbh.itss.makerchat.service.api.idf.IDFSparqlService
 import com.bbh.itss.makerchat.service.api.kdb.KDBSqlService
@@ -27,7 +29,8 @@ class ChatRequestServiceSpec extends Specification {
 
     static final Long FX = 2L
     static final Long FUND_ACCOUNTING = 3L
-    static final String DATA_SERVICE = "http://data-service/api/kdb/query"
+    static final String DATA_SERVICE = "http://data-service:8082/api/kdb/query"
+    static final String STANDBY_DATA_SERVICE = "http://standby-data-service:8082/api/kdb/query"
     static final String SQL = "SELECT currency_pair FROM fx_trades WHERE trade_date >= DATE '2026-01-01'"
     static final String KDB_SQL = "select currency_pair from fx_trades where trade_date>=2026.01.01"
     static final String SPARQL = "SELECT ?fund ?nav WHERE { ?fund ?p ?nav }"
@@ -43,9 +46,21 @@ class ChatRequestServiceSpec extends Specification {
     def kdb = Mock(KDBSqlService)
     def domains = Mock(DomainRegistryRepository)
     def ai = Mock(AIService)
-    def backends = new BackendProperties(backends: [kdb: new BackendProperties.Backend(label: "KDB", url: DATA_SERVICE, domains: [FX])])
+    def kdbService = registered(1L, "KDB service", BackendServiceType.SQL, FX, DATA_SERVICE)
+    def standbyKdbService = registered(2L, "KDB service standby", BackendServiceType.SQL, FX, STANDBY_DATA_SERVICE)
+    def idfService = registered(3L, "IDF service", BackendServiceType.IDF, FUND_ACCOUNTING, "http://idf:8089/api/query")
+    def standbyIdfService = registered(4L, "IDF service standby", BackendServiceType.IDF, FUND_ACCOUNTING, "http://idf-standby:8089/api/query")
+    def sqlServicesOfFx = [kdbService]
+    def idfServicesOfFundAccounting = [idfService]
+    def idfServicesOfFx = []
+    def registry = Stub(BackendServiceRegistry) {
+        forDomain(FX, BackendServiceType.SQL) >> { sqlServicesOfFx }
+        forDomain(FX, BackendServiceType.IDF) >> { idfServicesOfFx }
+        forDomain(FUND_ACCOUNTING, BackendServiceType.IDF) >> { idfServicesOfFundAccounting }
+        forDomain(_, _) >> []
+    }
 
-    def service = new ChatRequestService(audit, userDomainContexts, users, exampleQueries, idf, kdb, domains, ai, backends,
+    def service = new ChatRequestService(audit, userDomainContexts, users, exampleQueries, idf, kdb, domains, ai, registry,
             Mock(SplunkLogger))
     def event = new Event(eventId: 41L, requestId: "req-41", chatGroup: new ChatGroup(groupId: 9L))
 
@@ -54,6 +69,11 @@ class ChatRequestServiceSpec extends Specification {
         users.findOrCreateUserProfile() >> new UserProfile(userLanId: "A100001")
         userDomainContexts.setContext("A100001", 77L, "2,3")
         domains.findByDomainId(FX) >> new DomainRegistry(domainId: FX, activeConfigVersion: 4L)
+    }
+
+    private static BackendService registered(Long id, String name, BackendServiceType type, Long domainId, String endpoint) {
+        new BackendService(serviceId: id, name: name, type: type, domainId: domainId, endpointUrl: endpoint, healthUrl: "/actuator/health",
+                port: 8082 + (type == BackendServiceType.IDF ? 7 : 0))
     }
 
     private ChatRequest question(String text, Long domainId = FX) {
@@ -91,7 +111,8 @@ class ChatRequestServiceSpec extends Specification {
         1 * audit.recordChatAuditResult(41L, answer)
         1 * audit.recordChatAuditStages({ Event audited ->
             audited.activeConfigVersion == 4L && audited.userDomainMapId == 77L && audited.sqlExecuted == SQL &&
-                    audited.requestToLLMTimestamp && audited.sqlExecutionTimestamp && audited.sqlResponseTimestamp
+                    audited.requestToLLMTimestamp && audited.sqlExecutionTimestamp && audited.sqlResponseTimestamp &&
+                    audited.backendServiceName == "KDB service"
         })
 
         and:
@@ -295,7 +316,7 @@ class ChatRequestServiceSpec extends Specification {
         def response = service.processChatRequest(request)
 
         then:
-        1 * idf.querySparql(SPARQL) >> rows
+        1 * idf.querySparql(idfService, SPARQL) >> rows
         1 * audit.recordChatAuditResponseFromLLM(41L, SPARQL)
         1 * audit.recordChatAuditFinalSparql(41L, SPARQL)
         1 * audit.recordChatAuditResult(41L, rows)
@@ -324,7 +345,7 @@ class ChatRequestServiceSpec extends Specification {
         given:
         def request = question("What is the NAV of fund A?", FUND_ACCOUNTING)
         exampleQueries.getPromptsPerCurrentEnv() >> ["What is the NAV of fund A?": SPARQL]
-        idf.querySparql(SPARQL) >> { throw new ServiceUnavailableException("IDF service is not responding (HTTP 503: IDF is restarting).") }
+        idf.querySparql(idfService, SPARQL) >> { throw new ServiceUnavailableException("HTTP 503: IDF is restarting") }
 
         when:
         def response = service.processChatRequest(request)
@@ -353,6 +374,119 @@ class ChatRequestServiceSpec extends Specification {
         where:
         description                            | domainId
         "an unknown fund accounting question"  | FUND_ACCOUNTING
-        "a question in a domain without a backend" | 99L
+    }
+
+    def "a question in a domain without a registered service tells the user that an administrator can add one"() {
+        given:
+        def request = question("Which pairs traded in 2026?", 99L)
+
+        when:
+        def response = service.processChatRequest(request)
+
+        then:
+        response.message() == ChatResultCode.NO_BACKEND_SERVICE.result
+        response.message() == "No backend service is registered for this domain. An administrator can add one in the Admin panel under Services."
+        response.dataTable() == null
+        1 * audit.recordChatAuditResult(41L, ChatResultCode.NO_BACKEND_SERVICE.result)
+        0 * ai._
+        0 * kdb._
+        0 * idf._
+    }
+
+    @Unroll
+    def "when the first data service of the domain #failure the next one answers and is recorded with the event"() {
+        given:
+        sqlServicesOfFx = [kdbService, standbyKdbService]
+        def request = question("Which pairs traded in 2026?")
+        ai.translatePromptToQuery(_, _, _) >> SQL
+        def answer = new KdbResponse(columns: ["currency_pair"], dataTable: [[currency_pair: "EURUSD"]], executedSql: SQL)
+
+        when:
+        def response = service.processChatRequest(request)
+
+        then:
+        1 * kdb.querySql(DATA_SERVICE, SQL, "req-41") >> { throw problem }
+
+        then:
+        1 * kdb.querySql(STANDBY_DATA_SERVICE, SQL, "req-41") >> answer
+        1 * audit.recordChatAuditStages({ Event audited -> audited.backendServiceName == "KDB service standby" })
+
+        and:
+        response.message() == null
+        response.dataTable().totalCount() == 1
+
+        where:
+        failure                         | problem
+        "is unavailable"                | new ServiceUnavailableException("HTTP 503: maintenance")
+        "does not answer in time"       | new ServiceUnavailableException("no answer within 120 seconds")
+        "cannot be reached"             | new WebClientRequestException(new ConnectException("Connection refused"), HttpMethod.POST, URI.create(DATA_SERVICE), HttpHeaders.EMPTY)
+    }
+
+    def "when no data service of the domain responds the answer names each of them with its reason"() {
+        given:
+        sqlServicesOfFx = [kdbService, standbyKdbService]
+        def request = question("Which pairs traded in 2026?")
+        ai.translatePromptToQuery(_, _, _) >> SQL
+        kdb.querySql(DATA_SERVICE, SQL, "req-41") >> { throw new ServiceUnavailableException("no answer within 120 seconds") }
+        kdb.querySql(STANDBY_DATA_SERVICE, SQL, "req-41") >> {
+            throw new WebClientRequestException(new ConnectException("Connection refused"), HttpMethod.POST, URI.create(STANDBY_DATA_SERVICE), HttpHeaders.EMPTY)
+        }
+        def shown = "KDB service is not responding (no answer within 120 seconds). KDB service standby is not responding (Connection refused)."
+
+        when:
+        def response = service.processChatRequest(request)
+
+        then:
+        response.message() == shown
+        response.sql() == SQL
+        1 * audit.recordChatAuditResult(41L, shown)
+        1 * audit.recordChatAuditStages({ Event audited -> audited.backendServiceName == "KDB service standby" })
+    }
+
+    def "a statement that the first data service rejects is not sent to the next one"() {
+        given:
+        sqlServicesOfFx = [kdbService, standbyKdbService]
+        def request = question("Which pairs traded in 2026?")
+        ai.translatePromptToQuery(_, _, _) >> SQL
+
+        when:
+        def response = service.processChatRequest(request)
+
+        then:
+        1 * kdb.querySql(DATA_SERVICE, SQL, "req-41") >> { throw new KdbQueryException(SQL, KDB_SQL, "type mismatch", 500) }
+        0 * kdb.querySql(STANDBY_DATA_SERVICE, _, _)
+        response.message() == "Error occurred during execution in KDB: type mismatch"
+    }
+
+    def "when the first IDF service of the domain does not respond the next one answers"() {
+        given:
+        idfServicesOfFundAccounting = [idfService, standbyIdfService]
+        def request = question("What is the NAV of fund A?", FUND_ACCOUNTING)
+        exampleQueries.getPromptsPerCurrentEnv() >> ["What is the NAV of fund A?": SPARQL]
+        def rows = [[fund: "A", nav: "100.25"]]
+
+        when:
+        def response = service.processChatRequest(request)
+
+        then:
+        1 * idf.querySparql(idfService, SPARQL) >> { throw new ServiceUnavailableException("HTTP 502") }
+        1 * idf.querySparql(standbyIdfService, SPARQL) >> rows
+        1 * audit.recordChatAuditStages({ Event audited -> audited.backendServiceName == "IDF service standby" })
+        response.message() == null
+        response.dataTable().totalCount() == 1
+    }
+
+    def "a domain with a data service asks it and not the IDF service of the same domain"() {
+        given:
+        idfServicesOfFx = [idfService]
+        def request = question("Which pairs traded in 2026?")
+        ai.translatePromptToQuery(_, _, _) >> SQL
+
+        when:
+        service.processChatRequest(request)
+
+        then:
+        1 * kdb.querySql(DATA_SERVICE, SQL, "req-41") >> new KdbResponse()
+        0 * idf._
     }
 }

@@ -1,0 +1,78 @@
+databaseChangeLog:
+  - changeSet:
+      id: create-dim-backend-service
+      author: aiden
+      changes:
+        - createTable:
+            tableName: DIM_BACKEND_SERVICE
+            columns:
+              - column:
+                  name: SERVICE_ID
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: PK_BACKEND_SERVICE
+                    nullable: false
+              - column:
+                  name: SERVICE_NAME
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: UK_BACKEND_SERVICE_NAME
+              - column:
+                  name: SERVICE_TYPE
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: DOMAIN_ID
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ENDPOINT_URL
+                  type: VARCHAR(500)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: HEALTH_URL
+                  type: VARCHAR(500)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: SERVICE_PORT
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_TIMESTAMP
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_BY
+                  type: VARCHAR(100)
+              - column:
+                  name: UPDATED_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: UPDATED_BY
+                  type: VARCHAR(100)
+        - createIndex:
+            tableName: DIM_BACKEND_SERVICE
+            indexName: IX_BACKEND_SERVICE_DOMAIN
+            columns:
+              - column:
+                  name: DOMAIN_ID
+  - changeSet:
+      id: add-fct-event-log-backend-service-name
+      author: aiden
+      changes:
+        - addColumn:
+            tableName: FCT_EVENT_LOG
+            columns:
+              - column:
+                  name: BACKEND_SERVICE_NAME
+                  type: VARCHAR(100)

@@ -9,7 +9,7 @@
                         (click)="selectDomain(domain)">
                     <span class="prompts__domain-name">{{ domain.name }}</span>
                     <span class="prompts__domain-meta">
-                        <span class="app-tag">{{ domain.backend ?? 'No data service' }}</span>
+                        <span class="app-tag">{{ domain.backend ?? 'No service registered' }}</span>
                         <span>{{ domain.activeVersion === null ? 'No active prompt' : 'Active version ' + domain.activeVersion }}</span>
                     </span>
                 </button>

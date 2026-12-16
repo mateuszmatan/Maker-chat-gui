@@ -60,7 +60,7 @@ describe('PromptsComponent', () => {
     it('lists the domains with their data service and shows the versions of the first one', () => {
         expect(page.querySelectorAll('.prompts__domain').length).toBe(2);
         expect(page.querySelector('.prompts__domain')?.textContent).toContain('KDB');
-        expect(page.querySelectorAll('.prompts__domain')[1].textContent).toContain('No data service');
+        expect(page.querySelectorAll('.prompts__domain')[1].textContent).toContain('No service registered');
         expect(page.querySelectorAll('tbody tr').length).toBe(2);
         expect(page.querySelector('tbody tr')?.textContent).toContain('Active');
         expect(api.promptVersions).toHaveBeenCalledWith(2);

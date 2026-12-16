@@ -58,7 +58,7 @@ public class JpaConfig {
         jpaProps.put("hibernate.format_sql", "true");
         jpaProps.put("hibernate.use_sql_comments", "true");
         if (props.isEmbedded()) {
-            jpaProps.put("hibernate.hbm2ddl.auto", "create");
+            jpaProps.put("hibernate.hbm2ddl.auto", "validate");
         }
 
         return jpaProps;

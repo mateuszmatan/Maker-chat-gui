@@ -5,7 +5,7 @@
 | **Document** | Frontend guide |
 | **Application** | `maker-chat-gui` (AIden), module `frontend` |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 15 December 2026 |
+| **Last updated** | 16 December 2026 |
 
 ## 1. Scope
 
@@ -21,7 +21,7 @@ The application has three areas, shown as tabs at the top of the page:
 |---|---|---|---|
 | Chat | `/chat` | Every user | Ask questions, read answers, browse earlier conversations |
 | GPM | `/gpm` | Users with access to the GPM view | Global Production Management: the event log and the details of every request |
-| Admin | `/admin` | Administrators | Prompt versions, metrics and the status of the services |
+| Admin | `/admin` | Administrators | Prompt versions, metrics, the backend services and the status of the services |
 
 The tabs are independent views. GPM and Admin are loaded only when the user opens them. A user with access to the Chat only sees no tab bar. Which tabs a user sees follows from the permissions of the session, which are administered in AdminLite; the application has no user administration.
 
@@ -66,8 +66,8 @@ The event table lists the requests of all users with the date and time of execut
 The dialog of an event shows
 
 - a summary: LAN ID, date and time, result, total time, prompt, domain, prompt version and request identifier,
-- the **processing stages** as a pipeline: AIden GUI, AI Lab and the data service of the domain, each with its result and the time it took,
-- the **communication path**: every message of the request between the business user, the browser, the application server, AI Lab, the model, the data service and the database, in the order it travelled, with the time of every measured step.
+- the **processing stages** as a pipeline: AIden GUI, AI Lab and the backend service that answered or was asked last, by its registered name, each with its result and the time it took,
+- the **communication path**: every message of the request between the business user, the browser, the application server, AI Lab, the model, the backend service and the database, in the order it travelled, with the time of every measured step.
 
 Pointing at a stage or at a step shows what it received and returned. The emphasis is on what explains a failure: for AIden GUI the metadata of the request and the prompt, for AI Lab the generated SQL or the rejection, for the data service the executed statement, the error of the database or the returned data table. The stage that stopped a request is selected when the dialog opens. Steps that were not reached, and steps whose outcome is not known to the application server, are marked as such. The model behind the path is described in [Architecture and request flow](ARCHITECTURE.md).
 
@@ -75,11 +75,13 @@ Pointing at a stage or at a step shows what it received and returned. The emphas
 
 | Section | Functions |
 |---|---|
-| Prompts | The domains with their active version and data service. For the selected domain: all versions with status, text, author and date; "New version", "Edit", "Set as active" and "Delete". A version that requests have used is marked "Used by requests". It keeps its text and cannot be deleted; "Edit" opens its text and saves the changes as a new version, proposed as the active one when the edited version is active. A version that no request has used is edited in place. The active version cannot be deleted. |
+| Prompts | The domains with their active version and their backend services, or "No service registered". For the selected domain: all versions with status, text, author and date; "New version", "Edit", "Set as active" and "Delete". A version that requests have used is marked "Used by requests". It keeps its text and cannot be deleted; "Edit" opens its text and saves the changes as a new version, proposed as the active one when the edited version is active. A version that no request has used is edited in place. The active version cannot be deleted. |
 | Metrics | For a period: prompts, failed requests, failure percentage and the 95th percentile of the response time in total, per day, per user and per domain, the 95th percentile of AI Lab and of the data service, and the most recent failed requests. |
-| Services | One row for every data service, for IDF, for AI Lab, for the audit database and for the dictionary of sensitive terms. A row shows the status as a green dot with "Up and running" or a red dot with "Not responding", the name and the address of the service, the date and time of its last response, the response time and a detail such as the HTTP status or the reason of a failure. A line above the table states how many services are not responding. The table is read when the section opens, every 30 seconds while it is shown and with the button "Refresh". |
+| Services | Two tables. **Backend services**: one row for every registered service with its status, name, type, domain, place in the order of its domain ("Asked first of 2"), REST and health endpoint addresses, port, last response and response time, and the buttons "Edit" and "Remove". **Platform**: AI Lab, the audit database and the dictionary of sensitive terms. A status is a green dot with "Up and running", a red dot with "Not responding" and the reason, or "Not checked yet" for a service registered after the last check. A line above the tables states how many services are not responding. The status is read when the section opens, every 30 seconds while it is shown, with the button "Refresh" and after every change. |
 
 A prompt version without a stored text is shown with the note that the prompt built into the application applies.
+
+The button "Add service" of the section Services opens a dialog with the fields name, type ("SQL data service" or "IDF service"), domain, REST endpoint address, health endpoint address (preset to `/actuator/health`) and port. Each field explains its rule below it. "Edit" opens the same dialog with the values of the service. A rejected entry, for example a name that is taken or a REST endpoint address that names another port, is shown at the top of the dialog with the message of the application server, and the dialog stays open. "Remove" asks for confirmation in the row of the service. The rules are described in the [installation and deployment guide](SETUP.md), section 4.3.
 
 ## 5. v6 component library
 

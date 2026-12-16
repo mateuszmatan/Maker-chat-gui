@@ -4,6 +4,7 @@ import static com.bbh.itss.makerchat.utils.ErrorMessages.connectionFailure;
 
 import com.bbh.itss.makerchat.dlp.token.TokenizationDictionaryRegistry;
 import com.bbh.itss.makerchat.service.DlpSpringService;
+import com.bbh.itss.makerchat.service.exception.ServiceUnavailableException;
 import jakarta.annotation.PreDestroy;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -62,12 +63,12 @@ public class RefreshDLPSecureDataJob {
     void loadOnce() {
         try {
             apply(secureDataService.loadSensitiveDataOnce());
-            log.info("DLP dictionary loaded from the IDF service with {} entries", entries);
+            log.info("DLP dictionary loaded from an IDF service with {} entries", entries);
             startUpLoad.shutdown();
         } catch (RuntimeException e) {
-            String failure = connectionFailure(e);
+            String failure = e instanceof ServiceUnavailableException ? e.getMessage() : connectionFailure(e);
             if (lastFailure == null) {
-                log.warn("DLP dictionary is not loaded because the IDF service is not responding ({}). "
+                log.warn("DLP dictionary is not loaded: {} "
                         + "The application keeps running and repeats the request every {} seconds.",
                         failure, SECONDS_BETWEEN_START_UP_ATTEMPTS);
             } else {

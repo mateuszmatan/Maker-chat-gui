@@ -1,0 +1,455 @@
+databaseChangeLog:
+  - changeSet:
+      id: embedded-dim-domain-registry
+      author: aiden
+      dbms: h2
+      changes:
+        - createTable:
+            tableName: DIM_DOMAIN_REGISTRY
+            columns:
+              - column:
+                  name: DOMAIN_ID
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: DOMAIN_DISPLAY_NAME
+                  type: VARCHAR(255)
+              - column:
+                  name: ACTIVE_CONFIG_VERSION
+                  type: BIGINT
+              - column:
+                  name: CREATED_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: CREATED_BY
+                  type: VARCHAR(255)
+              - column:
+                  name: UPDATED_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: UPDATED_BY
+                  type: VARCHAR(255)
+  - changeSet:
+      id: embedded-dim-configuration
+      author: aiden
+      dbms: h2
+      changes:
+        - createTable:
+            tableName: DIM_CONFIGURATION
+            columns:
+              - column:
+                  name: CONFIG_ID
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: DATA_SUBDOMAIN
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CONFIG_VERSION
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: CREATED_BY
+                  type: VARCHAR(255)
+              - column:
+                  name: UPDATED_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: UPDATED_BY
+                  type: VARCHAR(255)
+              - column:
+                  name: JSON_TERM_FILE
+                  type: CLOB
+  - changeSet:
+      id: embedded-dim-configuration-list
+      author: aiden
+      dbms: h2
+      changes:
+        - createTable:
+            tableName: DIM_CONFIGURATION_LIST
+            columns:
+              - column:
+                  name: LIST_ID
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: DOMAIN_ID
+                  type: BIGINT
+              - column:
+                  name: CONFIG_VERSION
+                  type: BIGINT
+              - column:
+                  name: RDF_FILE
+                  type: CLOB
+              - column:
+                  name: MAPPING_FILE
+                  type: CLOB
+              - column:
+                  name: JSON_TERM_FILE
+                  type: CLOB
+              - column:
+                  name: SYSTEM_PROMPT_TEMPLATE
+                  type: CLOB
+              - column:
+                  name: CREATED_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: CREATED_BY
+                  type: VARCHAR(255)
+              - column:
+                  name: UPDATED_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: UPDATED_BY
+                  type: VARCHAR(255)
+  - changeSet:
+      id: embedded-dim-role-permission-config-lookup
+      author: aiden
+      dbms: h2
+      changes:
+        - createTable:
+            tableName: DIM_ROLE_PERMISSION_CONFIG_LOOKUP
+            columns:
+              - column:
+                  name: LOOKUP_ID
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: USER_ROLE_FROM_ADMINLITE
+                  type: VARCHAR(255)
+              - column:
+                  name: CONFIG_ID
+                  type: BIGINT
+              - column:
+                  name: CREATED_TIMESTAMP
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_BY
+                  type: VARCHAR(255)
+              - column:
+                  name: UPDATED_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: UPDATED_BY
+                  type: VARCHAR(255)
+  - changeSet:
+      id: embedded-dim-feedback-issue-reason
+      author: aiden
+      dbms: h2
+      changes:
+        - createTable:
+            tableName: DIM_FEEDBACK_ISSUE_REASON
+            columns:
+              - column:
+                  name: REASON_ID
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: REASON_NAME
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: CREATED_BY
+                  type: VARCHAR(255)
+              - column:
+                  name: UPDATED_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: UPDATED_BY
+                  type: VARCHAR(255)
+  - changeSet:
+      id: embedded-response-feedback
+      author: aiden
+      dbms: h2
+      changes:
+        - createTable:
+            tableName: RESPONSE_FEEDBACK
+            columns:
+              - column:
+                  name: FEEDBACK_ID
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: EVENT_ID
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: UK_RESPONSE_FEEDBACK_EVENT
+              - column:
+                  name: IS_POSITIVE
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ISSUE_REASON_ID
+                  type: BIGINT
+              - column:
+                  name: COMMENT
+                  type: VARCHAR(4000)
+              - column:
+                  name: CREATED_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: CREATED_BY
+                  type: VARCHAR(255)
+              - column:
+                  name: UPDATED_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: UPDATED_BY
+                  type: VARCHAR(255)
+  - changeSet:
+      id: embedded-dim-user-domain-mapping
+      author: aiden
+      dbms: h2
+      changes:
+        - createTable:
+            tableName: DIM_USER_DOMAIN_MAPPING
+            columns:
+              - column:
+                  name: MAP_ID
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: APPLICATION_NAME
+                  type: VARCHAR(255)
+              - column:
+                  name: DREMIO_USER_ROLE
+                  type: VARCHAR(255)
+              - column:
+                  name: CREATED_TIMESTAMP
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_BY
+                  type: VARCHAR(255)
+              - column:
+                  name: UPDATED_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: UPDATED_BY
+                  type: VARCHAR(255)
+  - changeSet:
+      id: embedded-dim-user-profile
+      author: aiden
+      dbms: h2
+      changes:
+        - createTable:
+            tableName: DIM_USER_PROFILE
+            columns:
+              - column:
+                  name: USER_ID
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: USER_LAN_ID
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: PERMISSION_LIST
+                  type: VARCHAR(255)
+              - column:
+                  name: CREATED_TIMESTAMP
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_BY
+                  type: VARCHAR(255)
+              - column:
+                  name: UPDATED_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: UPDATED_BY
+                  type: VARCHAR(255)
+              - column:
+                  name: USER_NAME
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+  - changeSet:
+      id: embedded-dim-user-domain-hist
+      author: aiden
+      dbms: h2
+      changes:
+        - createTable:
+            tableName: DIM_USER_DOMAIN_HIST
+            columns:
+              - column:
+                  name: MAP_ID
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: USER_ID
+                  type: BIGINT
+              - column:
+                  name: DOMAIN_ID
+                  type: VARCHAR(255)
+              - column:
+                  name: CREATED_TIMESTAMP
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_BY
+                  type: VARCHAR(255)
+              - column:
+                  name: UPDATED_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: UPDATED_BY
+                  type: VARCHAR(255)
+  - changeSet:
+      id: embedded-dim-chat-group
+      author: aiden
+      dbms: h2
+      changes:
+        - createTable:
+            tableName: DIM_CHAT_GROUP
+            columns:
+              - column:
+                  name: GROUP_ID
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: USER_ID
+                  type: BIGINT
+              - column:
+                  name: DOMAIN_ID
+                  type: BIGINT
+              - column:
+                  name: GROUP_NAME
+                  type: VARCHAR(3000)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_TIMESTAMP
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: UPDATED_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: UPDATED_BY
+                  type: VARCHAR(255)
+  - changeSet:
+      id: embedded-fct-event-log
+      author: aiden
+      dbms: h2
+      changes:
+        - createTable:
+            tableName: FCT_EVENT_LOG
+            columns:
+              - column:
+                  name: EVENT_ID
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: SESSION_ID
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: REQUEST_ID
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: REQUEST_TIMESTAMP
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: USER_ID
+                  type: BIGINT
+              - column:
+                  name: REQUEST_MESSAGE
+                  type: CLOB
+              - column:
+                  name: REQUEST_TO_LLM_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: RESPONSE_FROM_LLM
+                  type: CLOB
+              - column:
+                  name: RESPONSE_FROM_LLM_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: SQL_EXECUTED
+                  type: VARCHAR(100000)
+              - column:
+                  name: SQL_EXECUTION_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: SQL_RESPONSE_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: RESPONSE_MESSAGE
+                  type: CLOB
+              - column:
+                  name: RESPONSE_TIMESTAMP
+                  type: TIMESTAMP
+              - column:
+                  name: GROUP_ID
+                  type: BIGINT
+                  constraints:
+                    foreignKeyName: FK_EVENT_LOG_CHAT_GROUP
+                    references: DIM_CHAT_GROUP(GROUP_ID)
+              - column:
+                  name: FINAL_REQUEST_B4_LLM
+                  type: CLOB
+              - column:
+                  name: ACTIVE_CONFIG_VERSION
+                  type: BIGINT
+              - column:
+                  name: USER_DOMAIN_MAP_ID
+                  type: BIGINT

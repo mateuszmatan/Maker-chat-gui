@@ -1,6 +1,5 @@
 package com.bbh.itss.makerchat.service.admin
 
-import com.bbh.itss.makerchat.config.BackendProperties
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.PromptRequest
 import com.bbh.itss.makerchat.entity.config.Config
 import com.bbh.itss.makerchat.entity.user.domain.DomainRegistry
@@ -16,8 +15,11 @@ class PromptAdminServiceSpec extends Specification {
     def domainRepository = Mock(DomainRegistryRepository)
     def eventRepository = Mock(EventRepository)
     def accessService = Mock(AccessService) { currentLanId() >> "ADMIN1" }
-    def backends = new BackendProperties(backends: [kdb: new BackendProperties.Backend(label: "KDB", domains: [2L])])
-    def service = new PromptAdminService(configRepository, domainRepository, eventRepository, backends, accessService)
+    def registry = Stub(BackendServiceRegistry) {
+        labelFor(2L) >> "KDB service, KDB service standby"
+        labelFor(_) >> null
+    }
+    def service = new PromptAdminService(configRepository, domainRepository, eventRepository, registry, accessService)
 
     def domain = new DomainRegistry(domainId: 2L, domainDisplayName: "Foreign Exchange", activeConfigVersion: 1L)
     def v1 = new Config(listId: 10L, domainId: 2L, configVersion: 1L, systemPromptTemplate: "one", rdfFile: "rdf")
@@ -32,7 +34,7 @@ class PromptAdminServiceSpec extends Specification {
         }
     }
 
-    def "domains - lists the active version and the data backend of every domain"() {
+    def "domains - lists the active version and the registered services of every domain"() {
         given:
         domainRepository.findAll() >> [domain, new DomainRegistry(domainId: 3L, domainDisplayName: "FA")]
 
@@ -42,7 +44,7 @@ class PromptAdminServiceSpec extends Specification {
         then:
         result*.name() == ["Foreign Exchange", "FA"]
         result*.activeVersion() == [1L, null]
-        result*.backend() == ["KDB", null]
+        result*.backend() == ["KDB service, KDB service standby", null]
     }
 
     def "versions - marks exactly the version the domain points at as active"() {

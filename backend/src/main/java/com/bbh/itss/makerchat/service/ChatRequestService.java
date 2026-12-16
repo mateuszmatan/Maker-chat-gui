@@ -2,6 +2,7 @@ package com.bbh.itss.makerchat.service;
 
 import static com.bbh.itss.makerchat.dto.results.ChatResultCode.ERROR;
 import static com.bbh.itss.makerchat.dto.results.ChatResultCode.INVALID_QUERY;
+import static com.bbh.itss.makerchat.dto.results.ChatResultCode.NO_BACKEND_SERVICE;
 import static com.bbh.itss.makerchat.dto.results.ChatResultCode.REJECT_AT_LLM_INVALID_DATE_RANGE;
 import static com.bbh.itss.makerchat.dto.results.ChatResultCode.REJECT_AT_LLM_NO_DATA_MUTATION;
 import static com.bbh.itss.makerchat.dto.results.ChatResultCode.REJECT_AT_LLM_OUT_OF_SCOPE;
@@ -12,9 +13,11 @@ import static com.bbh.itss.makerchat.utils.ErrorMessages.notResponding;
 import static com.bbh.itss.makerchat.utils.ErrorMessages.rootMessage;
 import static java.time.LocalDateTime.now;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,16 +25,17 @@ import org.jetbrains.annotations.NotNull;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
-import com.bbh.itss.makerchat.config.BackendProperties;
-import com.bbh.itss.makerchat.config.BackendProperties.Backend;
 import com.bbh.itss.makerchat.dto.ChatRequest;
 import com.bbh.itss.makerchat.dto.ChatResponse;
 import com.bbh.itss.makerchat.dto.DataTableDetails;
 import com.bbh.itss.makerchat.dto.DataTableResponseDto;
 import com.bbh.itss.makerchat.dto.results.ChatResultCode;
 import com.bbh.itss.makerchat.entity.Event;
+import com.bbh.itss.makerchat.entity.service.BackendService;
+import com.bbh.itss.makerchat.entity.service.BackendServiceType;
 import com.bbh.itss.makerchat.monitoring.splunk.LogData;
 import com.bbh.itss.makerchat.repository.DomainRegistryRepository;
+import com.bbh.itss.makerchat.service.admin.BackendServiceRegistry;
 import com.bbh.itss.makerchat.service.api.ai_lab.AIService;
 import com.bbh.itss.makerchat.service.api.idf.IDFSparqlService;
 import com.bbh.itss.makerchat.service.api.kdb.KDBSqlService;
@@ -49,7 +53,6 @@ import com.bbh.ta.platform.monitoring.splunk.SplunkLogger;
 @Service
 @RequiredArgsConstructor
 public class ChatRequestService {
-
     private final ChatAuditService chatAuditService;
     private final UserDomainContextService userDomainContextService;
     private final UserService userService;
@@ -62,7 +65,7 @@ public class ChatRequestService {
 
     private final DomainRegistryRepository domainRegistryRepository;
     private final AIService aiService;
-    private final BackendProperties backends;
+    private final BackendServiceRegistry registry;
 
     private final SplunkLogger splunkLogger;
 
@@ -76,44 +79,25 @@ public class ChatRequestService {
         Long domainId = request.domainId();
 
         try {
-            Optional<Backend> backend = backends.forDomain(domainId);
-            if (backend.isPresent()) {
+            List<BackendService> sqlServices = registry.forDomain(domainId, BackendServiceType.SQL);
+            if (!sqlServices.isEmpty()) {
                 try {
-                    return handleDataServiceRequest(question, event, domainId, backend.get());
+                    return handleDataServiceRequest(question, event, domainId, sqlServices);
                 } finally {
                     auditStages(event);
                 }
-            } else if (domainId == 3L) {
-                if (promptMock.getPromptsPerCurrentEnv().containsKey(question)) {
-                    String sparqlMock = promptMock.getPromptsPerCurrentEnv().get(request.question());
-
-                    chatAuditService.recordChatAuditResponseFromLLM(event.getEventId(), sparqlMock);
-
-                    if (QueryValidator.isQueryValid(sparqlMock)) {
-                        chatAuditService.recordChatAuditFinalSparql(event.getEventId(), sparqlMock);
-                        List<Map<String, String>> resultDataTable = idfSparqlService.querySparql(sparqlMock);
-                        chatAuditService.recordChatAuditResult(event.getEventId(), resultDataTable);
-                        log.info("Returning chat response for Event ID: {}", event.getEventId());
-                        splunkLogger.it(SplunkEntry.take(new LogData().setMessage(
-                                String.format("Returning chat response for Event ID: %s", event.getEventId()))));
-
-                        return new ChatResponse(getDataTableResponse(event.getEventId(), List.of(), resultDataTable),
-                                null, event.getChatGroup().getGroupId(), event.getEventId(), null, null);
-                    } else {
-                        chatAuditService.recordChatAuditResult(event.getEventId(), INVALID_QUERY.getResult());
-                        return new ChatResponse(null, INVALID_QUERY.getResult(),
-                                event.getChatGroup().getGroupId(), event.getEventId(), null, null);
-                    }
-                } else {
-                    chatAuditService.recordChatAuditResult(event.getEventId(), UNKNOWN.getResult());
-                    return new ChatResponse(null, UNKNOWN.getResult(),
-                            event.getChatGroup().getGroupId(), event.getEventId(), null, null);
-                }
-            } else {
-                chatAuditService.recordChatAuditResult(event.getEventId(), UNKNOWN.getResult());
-                return new ChatResponse(null, UNKNOWN.getResult(),
-                        event.getChatGroup().getGroupId(), event.getEventId(), null, null);
             }
+            List<BackendService> idfServices = registry.forDomain(domainId, BackendServiceType.IDF);
+            if (!idfServices.isEmpty()) {
+                try {
+                    return handlePreparedQueryRequest(question, event, idfServices);
+                } finally {
+                    auditStages(event);
+                }
+            }
+            log.warn("No backend service is registered for domain {}, Event ID: {}", domainId, event.getEventId());
+            chatAuditService.recordChatAuditResult(event.getEventId(), NO_BACKEND_SERVICE.getResult());
+            return new ChatResponse(null, NO_BACKEND_SERVICE.getResult(), event.getChatGroup().getGroupId(), event.getEventId(), null, null);
         } catch (ServiceUnavailableException e) {
             log.error("Service unavailable error:", e);
             splunkLogger.it(SplunkEntry.take(new LogData().setMessage(String.format("Service unavailable error: %s", e))));
@@ -130,9 +114,46 @@ public class ChatRequestService {
         }
     }
 
+    private ChatResponse handlePreparedQueryRequest(String question, Event event, List<BackendService> services) {
+        String sparql = promptMock.getPromptsPerCurrentEnv().get(question);
+        if (sparql == null) {
+            chatAuditService.recordChatAuditResult(event.getEventId(), UNKNOWN.getResult());
+            return new ChatResponse(null, UNKNOWN.getResult(), event.getChatGroup().getGroupId(), event.getEventId(), null, null);
+        }
+        chatAuditService.recordChatAuditResponseFromLLM(event.getEventId(), sparql);
+        if (!QueryValidator.isQueryValid(sparql)) {
+            chatAuditService.recordChatAuditResult(event.getEventId(), INVALID_QUERY.getResult());
+            return new ChatResponse(null, INVALID_QUERY.getResult(), event.getChatGroup().getGroupId(), event.getEventId(), null, null);
+        }
+        chatAuditService.recordChatAuditFinalSparql(event.getEventId(), sparql);
+        List<Map<String, String>> resultDataTable = askInTurn(services, event, service -> idfSparqlService.querySparql(service, sparql));
+        chatAuditService.recordChatAuditResult(event.getEventId(), resultDataTable);
+        log.info("Returning chat response for Event ID: {}", event.getEventId());
+        splunkLogger.it(SplunkEntry.take(new LogData().setMessage(
+                String.format("Returning chat response for Event ID: %s", event.getEventId()))));
+        return new ChatResponse(getDataTableResponse(event.getEventId(), List.of(), resultDataTable),
+                null, event.getChatGroup().getGroupId(), event.getEventId(), null, null);
+    }
+
+    private <T> T askInTurn(List<BackendService> services, Event event, Function<BackendService, T> query) {
+        List<String> failures = new ArrayList<>();
+        for (BackendService service : services) {
+            event.setBackendServiceName(service.getName());
+            try {
+                return query.apply(service);
+            } catch (ServiceUnavailableException e) {
+                failures.add(notResponding(service.getName(), e.getMessage()));
+            } catch (WebClientRequestException e) {
+                failures.add(notResponding(service.getName(), connectionFailure(e)));
+            }
+            log.warn("Event ID: {}: {}", event.getEventId(), failures.get(failures.size() - 1));
+        }
+        throw new ServiceUnavailableException(String.join(" ", failures));
+    }
+
     @NotNull
-    private ChatResponse handleDataServiceRequest(String question, Event event, Long domainId, Backend backend) {
-        log.info("Started processing chat request for {} prompt: {}", backend.getLabel(), question);
+    private ChatResponse handleDataServiceRequest(String question, Event event, Long domainId, List<BackendService> services) {
+        log.info("Started processing chat request for domain {} prompt: {}", domainId, question);
 
         event.setActiveConfigVersion(domainRegistryRepository.findByDomainId(domainId).getActiveConfigVersion());
         String currentLanId = userService.findOrCreateUserProfile().getUserLanId();
@@ -192,7 +213,7 @@ public class ChatRequestService {
         KdbResponse kdbResponse;
         try {
             event.setSqlExecutionTimestamp(now());
-            kdbResponse = kdbSqlService.querySql(backend.getUrl(), response, event.getRequestId());
+            kdbResponse = askInTurn(services, event, service -> kdbSqlService.querySql(service.endpoint(), response, event.getRequestId()));
             event.setSqlResponseTimestamp(now());
             if (kdbResponse != null) {
                 event.setSqlExecuted(kdbResponse.getExecutedSql());
@@ -202,19 +223,16 @@ public class ChatRequestService {
                     eventId, e.getHttpStatus(), response, e.getKdbError(), e);
             return kdbFailure(eventId, groupId, response, e.getKdbSql(), executionError(e.getKdbError()));
         } catch (ServiceUnavailableException e) {
-            log.error("{} unavailable for Event ID: {}, generated SQL: {}", backend.serviceName(), eventId, response, e);
-            return kdbFailure(eventId, groupId, response, null, notResponding(backend.serviceName(), e.getMessage()));
-        } catch (WebClientRequestException e) {
-            log.error("{} not reached for Event ID: {}, generated SQL: {}", backend.serviceName(), eventId, response, e);
-            return kdbFailure(eventId, groupId, response, null, notResponding(backend.serviceName(), connectionFailure(e)));
+            log.error("No data service answered Event ID: {}, generated SQL: {}: {}", eventId, response, e.getMessage());
+            return kdbFailure(eventId, groupId, response, null, e.getMessage());
         } catch (Exception e) {
             log.error("kdb error for Event ID: {}, generated SQL: {}", eventId, response, e);
             return kdbFailure(eventId, groupId, response, null, executionError(rootMessage(e)));
         }
 
         if (kdbResponse == null) {
-            log.error("KDB service returned an empty response for Event ID: {}, generated SQL: {}", eventId, response);
-            return kdbFailure(eventId, groupId, response, null, executionError("KDB service returned an empty response"));
+            log.error("{} returned an empty response for Event ID: {}, generated SQL: {}", event.getBackendServiceName(), eventId, response);
+            return kdbFailure(eventId, groupId, response, null, executionError(event.getBackendServiceName() + " returned an empty response"));
         }
 
         auditResult(eventId, kdbResponse);

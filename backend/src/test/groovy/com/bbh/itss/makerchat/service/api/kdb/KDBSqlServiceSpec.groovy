@@ -25,7 +25,7 @@ class KDBSqlServiceSpec extends Specification {
             answer
         }).build()
         new KDBSqlService(webClient: client, splunkLogger: Mock(SplunkLogger), objectMapper: new ObjectMapper(),
-                baseUrl: "http://data-service", querySqlUri: "/api/kdb/query", dataServiceTimeout: timeout)
+                dataServiceTimeout: timeout)
     }
 
     private static Mono<ClientResponse> json(HttpStatus status, String body) {
@@ -49,12 +49,12 @@ class KDBSqlServiceSpec extends Specification {
         sent.headers().getContentType() == MediaType.APPLICATION_JSON
     }
 
-    def "the default endpoint is used and no request id header is sent without an id"() {
+    def "no request id header is sent without an id"() {
         given:
         def service = serviceAnswering(json(HttpStatus.OK, '{"columns":[],"dataTable":[]}'))
 
         when:
-        service.querySql("SELECT a")
+        service.querySql("http://data-service/api/kdb/query", "SELECT a", null)
 
         then:
         sent.url().toString() == "http://data-service/api/kdb/query"

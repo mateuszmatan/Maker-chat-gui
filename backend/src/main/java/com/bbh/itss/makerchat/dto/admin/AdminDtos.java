@@ -1,6 +1,11 @@
 package com.bbh.itss.makerchat.dto.admin;
 
+import com.bbh.itss.makerchat.entity.service.BackendServiceType;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -45,5 +50,14 @@ public final class AdminDtos {
                           long p95AiMs, long p95BackendMs, List<EventRow> recentFailures) {}
 
     public record ServiceStatus(String key, String name, String address, boolean up, LocalDateTime checkedAt,
-                                LocalDateTime lastResponse, Long responseMs, String detail) {}
+                                LocalDateTime lastResponse, Long responseMs, String detail, Long serviceId) {}
+
+    public record BackendServiceRequest(@NotBlank @Size(max = 100) String name, @NotNull BackendServiceType type,
+                                        @NotNull Long domainId, @NotBlank @Size(max = 500) String endpointUrl,
+                                        @NotBlank @Size(max = 500) String healthUrl, @NotNull @Min(1) @Max(65535) Integer port) {}
+
+    public record BackendServiceInfo(Long id, String name, BackendServiceType type, Long domainId, String domainName,
+                                     String endpointUrl, String healthUrl, Integer port, String endpoint, String health,
+                                     String createdBy, LocalDateTime createdTimestamp,
+                                     String updatedBy, LocalDateTime updatedTimestamp) {}
 }

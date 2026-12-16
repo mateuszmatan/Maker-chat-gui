@@ -2,6 +2,7 @@ import {provideHttpClient} from '@angular/common/http';
 import {HttpTestingController, provideHttpClientTesting} from '@angular/common/http/testing';
 import {TestBed} from '@angular/core/testing';
 import {AdminApiService} from './admin-api.service';
+import {BackendServiceRequest} from '../model/admin-model';
 
 describe('AdminApiService', () => {
     let api: AdminApiService;
@@ -42,6 +43,23 @@ describe('AdminApiService', () => {
         api.services().subscribe();
 
         expect(http.expectOne('/api/admin/services').request.method).toBe('GET');
+    });
+
+    it('reads, adds, changes and removes the backend services', () => {
+        const service: BackendServiceRequest = {
+            name: 'KDB service', type: 'SQL', domainId: 2, endpointUrl: 'http://kdb.example/api/kdb/query',
+            healthUrl: '/actuator/health', port: 8082,
+        };
+
+        api.backendServices().subscribe();
+        api.addBackendService(service).subscribe();
+        api.editBackendService(5, service).subscribe();
+        api.deleteBackendService(5).subscribe();
+
+        http.expectOne({method: 'GET', url: '/api/admin/backend-services'});
+        expect(http.expectOne({method: 'POST', url: '/api/admin/backend-services'}).request.body).toEqual(service);
+        expect(http.expectOne({method: 'PUT', url: '/api/admin/backend-services/5'}).request.body).toEqual(service);
+        http.expectOne({method: 'DELETE', url: '/api/admin/backend-services/5'});
     });
 
     it('asks for metrics of a period given as calendar days', () => {
