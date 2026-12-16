@@ -101,7 +101,7 @@ class ApiContractRegressionSpec extends ApplicationSpecification {
         def metrics = getJson('/api/admin/metrics')
 
         then:
-        metrics.keySet() == ['total', 'perDay', 'perUser', 'perDomain', 'p95AiMs', 'p95BackendMs', 'recentFailures'] as Set
+        metrics.keySet() == ['total', 'perDay', 'perUser', 'perDomain', 'p95AiMs', 'p95BackendMs'] as Set
         ([metrics.total] + metrics.perDay + metrics.perUser + metrics.perDomain)*.keySet().every { it == BUCKET }
         metrics.total.key == 'total'
         metrics.perDay[0].key ==~ /\d{4}-\d{2}-\d{2}/

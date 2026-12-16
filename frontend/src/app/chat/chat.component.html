@@ -3,7 +3,7 @@
 </aside>
 <section class="chat-main">
     <div class="chat-toolbar">
-        <button type="button" class="btn btn-secondary btn-medium"
+        <button type="button" class="btn btn-primary"
                 (click)="chatService.createNewChat()"
                 [disabled]="(!(chatService.conversation$ | async)?.conversationDomain || (chatService.isChatLoading$ | async))">
             New Chat

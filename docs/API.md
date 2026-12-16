@@ -391,7 +391,6 @@ curl -X POST https://<host>/api/admin/domains/2/prompts \
 | `perDomain` | One `Bucket` per domain; the key is the identifier of the domain |
 | `p95AiMs` | 95th percentile of the AI Lab round trip, in milliseconds |
 | `p95BackendMs` | 95th percentile of the data service round trip, in milliseconds |
-| `recentFailures` | The five most recent failed events, as `EventRow` of section 7.1 |
 
 `Bucket`
 
@@ -412,8 +411,7 @@ A request counts as failed when it did not end with a result table. Requests of 
   "perUser": [ { "key": "A100001", "prompts": 17, "failures": 5, "failurePct": 29.4, "p95Ms": 4048 } ],
   "perDomain": [ { "key": "2", "prompts": 59, "failures": 18, "failurePct": 30.5, "p95Ms": 3812 } ],
   "p95AiMs": 3035,
-  "p95BackendMs": 959,
-  "recentFailures": []
+  "p95BackendMs": 959
 }
 ```
 

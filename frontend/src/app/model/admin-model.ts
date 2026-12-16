@@ -118,7 +118,6 @@ export interface Metrics {
     perDomain: Bucket[];
     p95AiMs: number;
     p95BackendMs: number;
-    recentFailures: EventRow[];
 }
 
 export interface ServiceStatus {

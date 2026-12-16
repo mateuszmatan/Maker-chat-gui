@@ -13,7 +13,7 @@
     }
 </div>
 <button type="button"
-        class="btn btn-secondary btn-medium more-chats"
+        class="btn btn-primary more-chats"
         (click)="chatHistoryService.fetchChatHistory(10)"
         [disabled]="chatHistoryService.isMoreChatsButtonDisabled || !(chatService.conversation$ | async)?.conversationDomain">
     More Chats

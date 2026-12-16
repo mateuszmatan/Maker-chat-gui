@@ -76,7 +76,7 @@ Pointing at a stage or at a step shows what it received and returned. The emphas
 | Section | Functions |
 |---|---|
 | Prompts | The domains with their active version and their backend services, or "No service registered". For the selected domain: all versions with status, text, author and date; "New version", "Edit", "Set as active" and "Delete". A version that requests have used is marked "Used by requests". It keeps its text and cannot be deleted; "Edit" opens its text and saves the changes as a new version, proposed as the active one when the edited version is active. A version that no request has used is edited in place. The active version cannot be deleted. |
-| Metrics | For a period: prompts, failed requests, failure percentage and the 95th percentile of the response time in total, per day, per user and per domain, the 95th percentile of AI Lab and of the data service, and the most recent failed requests. |
+| Metrics | For a period: prompts, failed requests, failure percentage and the 95th percentile of the response time in total, per day, per user and per domain, and the 95th percentile of AI Lab and of the data service. Failed requests are listed in the GPM view. |
 | Services | Two tables. **Backend services**: one row for every registered service with its status, name, type, domain, place in the order of its domain ("Asked first of 2"), REST and health endpoint addresses, port, last response and response time, and the buttons "Edit" and "Remove". **Platform**: AI Lab, the audit database and the dictionary of sensitive terms. A status is a green dot with "Up and running", a red dot with "Not responding" and the reason, or "Not checked yet" for a service registered after the last check. A line above the tables states how many services are not responding. The status is read when the section opens, every 30 seconds while it is shown, with the button "Refresh" and after every change. |
 
 A prompt version without a stored text is shown with the note that the prompt built into the application applies.
@@ -89,8 +89,8 @@ The application uses the BBH v6 packages wherever they offer a fitting component
 
 | Element | Package | Bound inputs and outputs | Used in |
 |---|---|---|---|
-| `v6-common-header` | `@v6/v6-business-components` | `tenant`, `hubName`, `userName` | Page frame |
-| `v6-common-footer` | `@v6/v6-business-components` | `tenant`, `footerLinkUrl`, `hostApp` | Page frame |
+| `v6-common-header-business` | `@v6/v6-business-components` | `tenant`, `hubName`, `userName` | Page frame |
+| `v6-common-footer-business` | `@v6/v6-business-components` | `tenant`, `footerLinkUrl`, `hostApp` | Page frame |
 | `v6-navigation` | `@v6/v6-navigation` | `pages` with `link` and `title`. No `tooltip` is set, so the tabs carry no help icon. | Tab bar Chat, GPM, Admin |
 | `v6-table-tabs` | `@v6/v6-navigation` | `tabsConfig`, `selectedTabIndex`, `selectionChanged` | Sections of the Admin panel |
 | `v6-details-summary` | `@v6/v6-details-summary` | `data` | Summary of an event, summary of the metrics |
@@ -98,15 +98,14 @@ The application uses the BBH v6 packages wherever they offer a fitting component
 | `v6-single-select` | `@v6/v6-other-components` | `items`, `searchPlaceholder`, `selectedItem` | Domain picker |
 | `v6-calendar` | `@v6/v6-other-components` | `model`, `autoClose` | Period of the GPM view and of the metrics |
 | `v6-loader` | `@v6/v6-other-components` | `coverParent` | Loading states |
-| `v6-message-box` | `@v6/v6-other-components` | `items` with `header`, `content` and `url` | Recent failed requests in the metrics |
-| `v6-history-panel-list` | `@v6/v6-other-components` | `items`, `headerText`, `showButtonText`, `hideButtonText` | Version history of a domain |
+| `v6-history-panel` | `@v6/v6-other-components` | `items`, `headerText` | Version history of a domain |
 | `[v6Tooltip]` | `@v6/v6-other-components` | `v6Tooltip`, `v6TooltipDisabled` | Hints on disabled actions |
 | `V6GlobalToastService` | `@v6/v6-toast` | | Notifications |
 | `v6RegisterIcons` | `@v6/v6-icons` | | Icon set of the v6 components |
 
-The inputs and outputs are those of the API reference of the library. The API reference names the components but not their elements. The elements `v6-pop-over`, `v6-single-select` and `v6-loader` and the directive `v6Tooltip` were already in use in the application. The names of the other elements are derived from the component names by the naming rule of the library, for example Table Tabs becomes `v6-table-tabs`. They are to be confirmed against the examples in the documentation of the library. When the library names an element differently, the template that uses it must be changed.
+The inputs and outputs are those of the API reference of the library. The API reference names the components but not their elements; the element names of the table are those with which the application builds against the library inside the BBH network. When a later version of the library names an element differently, the template that uses it must be changed.
 
-The header and the footer take the tenant, the name of the application and the link of the footer from `environment.commonHeaderFooter` and `environment.hubName` in `src/environments`. The values of `tenant` and `footerLinkUrl` are to be confirmed for each environment.
+The header and the footer take the tenant, the name of the application and the link of the footer from `environment.commonHeaderFooter` and `environment.hubName` in `src/environments`. The header is created once, as soon as the name of the user is known, so that it receives all its inputs together and is drawn a single time. The values of `tenant` and `footerLinkUrl` are to be confirmed for each environment.
 
 Tables with server-side sorting and paging, the dialogs and the forms are built with Bootstrap 5 classes and the styles of section 6.
 

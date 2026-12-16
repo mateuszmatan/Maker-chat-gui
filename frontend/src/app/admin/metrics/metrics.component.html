@@ -23,15 +23,6 @@
         <app-bucket-table title="Prompts per user" keyLabel="LAN ID" [buckets]="loaded.perUser"/>
         <app-bucket-table title="Prompts per domain" keyLabel="Domain" [buckets]="loaded.perDomain" [keyNames]="domainNames()"/>
     </div>
-
-    <section class="metrics__failures">
-        <h3 class="app-section-title">Most recent failures</h3>
-        @if (recentFailures().length) {
-            <v6-message-box [items]="recentFailures()"/>
-        } @else {
-            <p class="app-empty">No failed requests in the selected period.</p>
-        }
-    </section>
 } @else if (loading()) {
     <v6-loader/>
 }

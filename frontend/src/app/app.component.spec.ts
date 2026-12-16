@@ -61,16 +61,20 @@ describe('AppComponent', () => {
         expect(pages.map(navigationPage => Object.keys(navigationPage))).toEqual([['link', 'title'], ['link', 'title'], ['link', 'title']]);
     });
 
-    it('passes the application and user name to the common header', () => {
+    it('creates the common header once, as soon as the user name is known', () => {
+        userData$.next({name: '#BLANK', domains: []});
         const page = render({lanId: 'A1', admin: false, gpm: false});
-        const header = page.querySelector('v6-common-header') as unknown as { hubName: string; userName: string };
 
-        expect(header.hubName).toBe('AIden');
-        expect(header.userName).toBe('');
+        expect(page.querySelector('v6-common-header-business')).toBeNull();
+        expect(page.querySelector('v6-common-footer-business')).not.toBeNull();
 
         userData$.next({name: 'ANN', domains: []});
         fixture.detectChanges();
+        const headers = page.querySelectorAll('v6-common-header-business');
+        const header = headers[0] as unknown as { hubName: string; userName: string };
 
+        expect(headers.length).toBe(1);
+        expect(header.hubName).toBe('AIden');
         expect(header.userName).toBe('ANN');
     });
 });

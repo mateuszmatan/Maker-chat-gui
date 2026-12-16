@@ -11,7 +11,3 @@
 .metrics__wide {
     grid-column: 1 / -1;
 }
-
-.metrics__failures {
-    margin-top: 32px;
-}

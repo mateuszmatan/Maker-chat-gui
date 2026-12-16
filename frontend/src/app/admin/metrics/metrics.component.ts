@@ -2,7 +2,6 @@ import {Component, computed, inject, OnInit, signal, WritableSignal} from '@angu
 import {V6DetailsSummaryModule} from '@v6/v6-details-summary';
 import {V6OtherComponentsModule} from '@v6/v6-other-components';
 import {Metrics} from '../../model/admin-model';
-import {BbhDatePipe} from '../../pipes/bbh-date-pipe';
 import {AdminApiService} from '../../services/admin-api.service';
 import {NotificationService} from '../../services/notification-service';
 import {apiErrorDetail, daysAgo, formatDay, formatDuration, formatPercent, parseIsoDay} from '../../shared/format';
@@ -19,7 +18,6 @@ const DEFAULT_PERIOD_DAYS = 30;
 export class MetricsComponent implements OnInit {
     private readonly api = inject(AdminApiService);
     private readonly notifications = inject(NotificationService);
-    private readonly dates = new BbhDatePipe();
 
     readonly from = signal(daysAgo(DEFAULT_PERIOD_DAYS - 1));
     readonly to = signal(daysAgo(0));
@@ -52,12 +50,6 @@ export class MetricsComponent implements OnInit {
     readonly newestDaysFirst = computed(() => [...this.metrics()?.perDay ?? []].reverse());
     readonly dayNames = computed(() => Object.fromEntries(
         (this.metrics()?.perDay ?? []).map(day => [day.key, formatDay(parseIsoDay(day.key))])));
-
-    readonly recentFailures = computed(() => (this.metrics()?.recentFailures ?? []).map(failure => ({
-        header: `${this.dates.transform(new Date(failure.requestTimestamp))} · ${failure.lanId ?? 'unknown user'}`,
-        content: failure.promptStart ?? '',
-        url: `/gpm?eventId=${failure.eventId}`,
-    })));
 
     ngOnInit(): void {
         this.api.domains().subscribe({

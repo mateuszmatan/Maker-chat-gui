@@ -1,8 +1,10 @@
-<v6-common-header [tenant]="$any(headerFooter.tenant)" [hubName]="hubName" [userName]="userName()"/>
+@if (userName(); as loadedUserName) {
+    <v6-common-header-business [tenant]="$any(headerFooter.tenant)" [hubName]="hubName" [userName]="loadedUserName"/>
+}
 @if (pages().length > 1) {
     <v6-navigation [pages]="pages()"/>
 }
 <main class="app-content">
     <router-outlet/>
 </main>
-<v6-common-footer [tenant]="$any(headerFooter.tenant)" [footerLinkUrl]="headerFooter.footerLinkUrl" [hostApp]="hubName"/>
+<v6-common-footer-business [tenant]="$any(headerFooter.tenant)" [footerLinkUrl]="headerFooter.footerLinkUrl" [hostApp]="hubName"/>

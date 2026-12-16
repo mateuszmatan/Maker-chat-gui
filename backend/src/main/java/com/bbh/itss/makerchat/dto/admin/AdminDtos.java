@@ -47,7 +47,7 @@ public final class AdminDtos {
     public record Bucket(String key, long prompts, long failures, double failurePct, long p95Ms) {}
 
     public record Metrics(Bucket total, List<Bucket> perDay, List<Bucket> perUser, List<Bucket> perDomain,
-                          long p95AiMs, long p95BackendMs, List<EventRow> recentFailures) {}
+                          long p95AiMs, long p95BackendMs) {}
 
     public record ServiceStatus(String key, String name, String address, boolean up, LocalDateTime checkedAt,
                                 LocalDateTime lastResponse, Long responseMs, String detail, Long serviceId) {}

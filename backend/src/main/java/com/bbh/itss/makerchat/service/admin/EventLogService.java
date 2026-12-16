@@ -44,7 +44,6 @@ public class EventLogService {
     static final int MAX_METRIC_EVENTS = 100_000;
     static final int MAX_DETAIL_ROWS = 50;
     static final int MAX_FAILURE_LENGTH = 200;
-    private static final int RECENT_FAILURES = 5;
 
     private static final String SELECT = "select e.EVENT_ID, u.USER_LAN_ID, e.REQUEST_TIMESTAMP,"
             + " to_char(substr(e.REQUEST_MESSAGE, 1, 30)), g.DOMAIN_ID,"
@@ -94,8 +93,7 @@ public class EventLogService {
                 buckets(events, r -> r.row().requestTimestamp().toLocalDate().toString()),
                 buckets(events, r -> Objects.toString(r.row().lanId(), "unknown")),
                 buckets(events, r -> Objects.toString(r.row().domainId(), "unknown")),
-                p95(events, Raw::aiMs), p95(events, Raw::backendMs),
-                events.stream().map(Raw::row).filter(EventRow::failed).limit(RECENT_FAILURES).toList());
+                p95(events, Raw::aiMs), p95(events, Raw::backendMs));
     }
 
     @Transactional(readOnly = true)

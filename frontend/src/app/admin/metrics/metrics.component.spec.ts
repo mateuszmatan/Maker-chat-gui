@@ -24,10 +24,6 @@ describe('MetricsComponent', () => {
         perDomain: [{key: '2', prompts: 8, failures: 1, failurePct: 12.5, p95Ms: 2000}],
         p95AiMs: 3040,
         p95BackendMs: 959,
-        recentFailures: [{
-            eventId: 72, lanId: 'A100001', requestTimestamp: '2026-12-11T14:49:50', promptStart: 'Volume by settlement desk',
-            domainId: 2, failed: true, durationMs: 46, failure: 'KDB service is not responding (HTTP 503).',
-        }],
     };
 
     beforeEach(() => {
@@ -64,12 +60,8 @@ describe('MetricsComponent', () => {
         expect(component.domainNames()).toEqual({'2': 'Foreign Exchange'});
     });
 
-    it('links every recent failure to its event in the GPM view', () => {
-        expect(component.recentFailures()).toEqual([{
-            header: '12/11/2026 14:49 · A100001',
-            content: 'Volume by settlement desk',
-            url: '/gpm?eventId=72',
-        }]);
+    it('shows no message box below the tables', () => {
+        expect(page.querySelector('v6-message-box')).toBeNull();
     });
 
     it('applies a period picked in the calendars and ignores values that are not dates', () => {

@@ -134,7 +134,6 @@ class EventLogServiceSpec extends Specification {
         m.perDomain()*.key() == ["2", "3"]
         m.p95AiMs() == 1900
         m.p95BackendMs() == 1000
-        m.recentFailures()*.eventId() == [rejectedId, failedId]
     }
 
     def "metrics - an empty range gives zeros"() {

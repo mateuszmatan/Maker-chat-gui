@@ -168,7 +168,6 @@ class ApplicationSmokeSpec extends ApplicationSpecification {
         metrics.perDay*.prompts == [2]
         metrics.perUser*.key == [BUSINESS_USER]
         metrics.perDomain*.key == ['2']
-        metrics.recentFailures*.promptStart == ['FX volume for EUR/USD in 2026 ']
     }
 
     @Unroll
