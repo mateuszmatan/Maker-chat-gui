@@ -134,6 +134,10 @@ project(':backend') {
         dependsOn ':frontend:copyToBackend'
     }
 
+    tasks.named('bootRun') {
+        dependsOn ':frontend:copyToBackend'
+    }
+
     tasks.named('processResources') {
         mustRunAfter ':frontend:copyToBackend'
     }

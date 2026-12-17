@@ -5,7 +5,7 @@
 | **Document** | Installation and deployment guide |
 | **Application** | `maker-chat-gui` (AIden) |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 16 December 2026 |
+| **Last updated** | 17 December 2026 |
 
 ## 1. Scope
 
@@ -45,7 +45,7 @@ The repository is one Gradle build with two modules. The module `frontend` wraps
 | `:backend:test` | Backend tests of all levels and the coverage report |
 | `:backend:check` | `test` and the coverage requirement of 60%, see the [testing guide](TESTING.md) |
 | `:backend:bootWar` | Builds the frontend, copies it to the backend and packages `backend/build/libs/makerchat.war` |
-| `:backend:bootRun` | Starts the application server from the build directory, with the development dependencies on the class path. This is the way to run the profile `local`, see section 5.1. |
+| `:backend:bootRun` | Builds the frontend, copies it to the backend and starts the application server from the build directory, with the development dependencies on the class path. This is the way to run the profile `local`, see section 5.1. The task needs Node.js and npm, like the frontend build. |
 | `publish` | Publishes the WAR to the artifact repository |
 | `sonar` | Static analysis. The access token is read from the environment variable `SONAR_AUTH_TOKEN`. |
 
@@ -233,12 +233,12 @@ When the application connects with an account other than the owner of the schema
 ### 5.1 Application server
 
 ```bash
-./gradlew :frontend:copyToBackend :backend:bootRun --args="--spring.profiles.active=local"
+./gradlew :backend:bootRun --args="--spring.profiles.active=local"
 ```
 
-The command builds the frontend, copies it into the resources of the backend and starts the application server with the profile `local`. The application is then available at `http://localhost:8080`. In an IDE, run the class `MakerChatApplication` of the module `backend` with the active profile `local`.
+The task `:backend:bootRun` depends on `:frontend:copyToBackend`. The command therefore builds the frontend, copies it into the resources of the backend and starts the application server with the profile `local`, so that the user interface always matches the sources. Gradle skips the frontend build while the frontend sources are unchanged since the last build. The application is then available at `http://localhost:8080`.
 
-`:backend:bootRun` alone and a start from an IDE do not build the frontend. They serve the user interface that `:frontend:copyToBackend` copied last into `backend/src/main/resources/static`, a directory that is excluded from version control. After every change of the frontend sources, for example after an update of the working copy, run the complete command again, or `./gradlew :frontend:copyToBackend` before the start from the IDE. Otherwise the application server answers with the current API and an earlier user interface.
+In an IDE, run the class `MakerChatApplication` of the module `backend` with the active profile `local`. A start from an IDE does not build the frontend. It serves the user interface that `:frontend:copyToBackend` copied last into `backend/src/main/resources/static`, a directory that is excluded from version control. After every change of the frontend sources, for example after an update of the working copy, run `./gradlew :frontend:copyToBackend` before the start from the IDE. Otherwise the application server answers with the current API and an earlier user interface.
 
 The profile `local` needs no further configuration and no other service:
 
@@ -455,7 +455,7 @@ An export to CSV or Excel contains all rows of a result.
 | The installation of the frontend dependencies fails with `E404` for a package of the scope `@v6` | npm is not configured for the BBH npm registry | Configure the registry and install again, section 3.2 |
 | `npm ci` reports that `package.json` and `package-lock.json` are not in sync | A dependency was changed in `package.json` without the lock file | Run `npm install` in the directory `frontend` and commit the lock file, section 3.3 |
 | `:frontend:testAngular` prints `Skipping testAngular: CHROME_BIN not set or not found.` | The environment variable does not point to an existing file | Set `CHROME_BIN` to the Chrome binary, see the [testing guide](TESTING.md), section 4.2 |
-| The user interface does not show a change of the frontend, for example a section of the Admin panel is missing, while the Swagger UI lists the operations of the current version | The application server was started without `:frontend:copyToBackend` and serves the user interface of an earlier build, or the browser shows a stored page | Run `./gradlew :frontend:copyToBackend`, start the application server again and reload the page without the browser cache, section 5.1 |
+| The user interface does not show a change of the frontend, for example a section of the Admin panel is missing, while the Swagger UI lists the operations of the current version | The application server was started from an IDE without `:frontend:copyToBackend` and serves the user interface of an earlier build, or the browser shows a stored page | Start the application server with `:backend:bootRun`, or run `./gradlew :frontend:copyToBackend` before the start from the IDE, and reload the page without the browser cache, section 5.1 |
 | Start-up with the profile `local` fails with `Could not load JDBC driver class [org.h2.Driver]` | The WAR was started with the profile `local`. H2 is a development dependency and is not part of the WAR. | Start the application server with `:backend:bootRun` or from an IDE, section 5.1 |
 | A question is answered with `<service> is not responding` | No service of the domain could be reached, answered in time or answered with a status other than HTTP 502, 503 or 504 | Open the section Services of the Admin panel for the reason and the time of the last response, then check the service and its addresses there, section 4.3 |
 | A question is answered with `No backend service is registered for this domain` | No service is registered for the domain of the question, for example right after the first deployment of this version | Register the service in the Admin panel, section 4.3 |

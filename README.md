@@ -5,7 +5,7 @@
 | **Document** | Application overview |
 | **Application** | `maker-chat-gui` (AIden) |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 16 December 2026 |
+| **Last updated** | 17 December 2026 |
 
 ## 1. Purpose
 
@@ -53,10 +53,10 @@ The application is built and run inside the BBH network. The build resolves its 
 
 ```bash
 ./gradlew clean check :backend:bootWar
-./gradlew :frontend:copyToBackend :backend:bootRun --args="--spring.profiles.active=local"
+./gradlew :backend:bootRun --args="--spring.profiles.active=local"
 ```
 
-The first command runs the backend tests with the coverage requirement, builds the frontend and packages both into `backend/build/libs/makerchat.war`. The second command copies the current frontend into the backend and starts the application server on `http://localhost:8080` with the profile `local`; without `:frontend:copyToBackend` the application server serves the user interface of the last frontend build. This profile keeps the audit data in an H2 database in memory, which Liquibase creates and the sample data fills at every start, and it needs no other service to be running.
+The first command runs the backend tests with the coverage requirement, builds the frontend and packages both into `backend/build/libs/makerchat.war`. The second command builds the frontend when its sources have changed, copies it into the backend and starts the application server on `http://localhost:8080` with the profile `local`. This profile keeps the audit data in an H2 database in memory, which Liquibase creates and the sample data fills at every start, and it needs no other service to be running.
 
 After the first deployment of this version to an environment, apply the database changelog and register the backend services of the environment in the Admin panel, as described in the [installation and deployment guide](docs/SETUP.md), sections 4.3 and 4.7.
 
