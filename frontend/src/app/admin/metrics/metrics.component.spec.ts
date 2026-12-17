@@ -30,7 +30,11 @@ describe('MetricsComponent', () => {
         api = jasmine.createSpyObj<AdminApiService>('AdminApiService', ['metrics', 'domains']);
         notifications = jasmine.createSpyObj<NotificationService>('NotificationService', ['notifyError']);
         api.metrics.and.returnValue(of(metrics));
-        api.domains.and.returnValue(of([{id: 2, name: 'Foreign Exchange', activeVersion: 2, backend: 'KDB'}]));
+        api.domains.and.returnValue(of([{
+            id: 2, name: 'Foreign Exchange', activeVersion: 2, backend: 'KDB', enabled: true, promptVersions: 2, prompts: 14,
+            lastPrompt: '2026-12-11T10:00:00', deletable: false, createdBy: 'SYSTEM', createdTimestamp: null, updatedBy: null,
+            updatedTimestamp: null,
+        }]));
 
         TestBed.configureTestingModule({
             providers: [{provide: AdminApiService, useValue: api}, {provide: NotificationService, useValue: notifications}],

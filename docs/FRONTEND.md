@@ -5,7 +5,7 @@
 | **Document** | Frontend guide |
 | **Application** | `maker-chat-gui` (AIden), module `frontend` |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 16 December 2026 |
+| **Last updated** | 17 December 2026 |
 
 ## 1. Scope
 
@@ -21,7 +21,7 @@ The application has three areas, shown as tabs at the top of the page:
 |---|---|---|---|
 | Chat | `/chat` | Every user | Ask questions, read answers, browse earlier conversations |
 | GPM | `/gpm` | Users with access to the GPM view | Global Production Management: the event log and the details of every request |
-| Admin | `/admin` | Administrators | Prompt versions, metrics, the backend services and the status of the services |
+| Admin | `/admin` | Administrators | Prompt versions, metrics, the backend services with the status of the services, and the domains |
 
 The tabs are independent views. GPM and Admin are loaded only when the user opens them. A user with access to the Chat only sees no tab bar. Which tabs a user sees follows from the permissions of the session, which are administered in AdminLite; the application has no user administration.
 
@@ -35,7 +35,7 @@ The tabs are independent views. GPM and Admin are loaded only when the user open
 | `src/app/result/` | Result table of an answer with sorting and the export menu |
 | `src/app/feedback/` | Rating of an answer |
 | `src/app/gpm/` | GPM view: event table, and under `event-details/` the dialog with the stage pipeline and the communication path |
-| `src/app/admin/` | Admin panel with the sections `prompts/`, `metrics/` and `services/` |
+| `src/app/admin/` | Admin panel with the sections `prompts/`, `metrics/`, `services/` and `domains/` |
 | `src/app/services/` | Access to the REST API, one service per area |
 | `src/app/model/` | Types of the data exchanged with the API |
 | `src/app/pipes/`, `src/app/shared/` | Date and duration formatting, the dialog component |
@@ -46,7 +46,7 @@ The tabs are independent views. GPM and Admin are loaded only when the user open
 
 ### 4.1 Chat
 
-The user picks a domain and asks a question. The answer is shown as a result table, or as a message when no table could be produced. The generated SQL is shown with the answer, also when its execution failed. A result can be sorted by column and exported as CSV or Excel; the export always contains all rows. Every answer can be rated once. The panel on the side lists the earlier conversations of the user; opening one restores its questions and answers.
+The user picks a domain and asks a question. The picker offers the enabled domains; a domain that an administrator disabled is not offered, see section 4.3. The answer is shown as a result table, or as a message when no table could be produced. The generated SQL is shown with the answer, also when its execution failed. A result can be sorted by column and exported as CSV or Excel; the export always contains all rows. Every answer can be rated once. The panel on the side lists the earlier conversations of the user; opening one restores its questions and answers.
 
 When a service that the question needs is not running, the answer is the message of the application server that names the service, for example "KDB service is not responding (Connection refused).". The user interface shows it like every other message and needs no setting for this case.
 
@@ -75,13 +75,16 @@ Pointing at a stage or at a step shows what it received and returned. The emphas
 
 | Section | Functions |
 |---|---|
-| Prompts | The domains with their active version and their backend services, or "No service registered". For the selected domain: all versions with status, text, author and date; "New version", "Edit", "Set as active" and "Delete". A version that requests have used is marked "Used by requests". It keeps its text and cannot be deleted; "Edit" opens its text and saves the changes as a new version, proposed as the active one when the edited version is active. A version that no request has used is edited in place. The active version cannot be deleted. |
+| Prompts | The domains with their active version and their backend services, or "No service registered"; a disabled domain carries the label "Disabled". For the selected domain: all versions with status, text, author and date; "New version", "Edit", "Set as active" and "Delete". A version that requests have used is marked "Used by requests". It keeps its text and cannot be deleted; "Edit" opens its text and saves the changes as a new version, proposed as the active one when the edited version is active. A version that no request has used is edited in place. The active version cannot be deleted. |
 | Metrics | For a period: prompts, failed requests, failure percentage and the 95th percentile of the response time in total, per day, per user and per domain, and the 95th percentile of AI Lab and of the data service. Failed requests are listed in the GPM view. |
 | Services | Two tables. **Backend services**: one row for every registered service with its status, name, type, domain, place in the order of its domain ("Asked first of 2"), REST and health endpoint addresses, port, last response and response time, and the buttons "Edit" and "Remove". **Platform**: AI Lab, the audit database and the dictionary of sensitive terms. A status is a green dot with "Up and running", a red dot with "Not responding" and the reason, or "Not checked yet" for a service registered after the last check. A line above the tables states how many services are not responding. The status is read when the section opens, every 30 seconds while it is shown, with the button "Refresh" and after every change. |
+| Domains | One row for every domain with its status (a green dot with "Enabled" or a grey dot with "Disabled"), name and identifier, active prompt version and number of versions, the time of the last prompt of a user with the number of prompts or "No prompt yet", the backend services of the domain or "No service registered", and the buttons "Edit", "Disable" or "Enable", and "Delete". A line above the table states how many domains are offered in the chat. |
 
 A prompt version without a stored text is shown with the note that the prompt built into the application applies.
 
-The button "Add service" of the section Services opens a dialog with the fields name, type ("SQL data service" or "IDF service"), domain, REST endpoint address, health endpoint address (preset to `/actuator/health`) and port. Each field explains its rule below it. "Edit" opens the same dialog with the values of the service. A rejected entry, for example a name that is taken or a REST endpoint address that names another port, is shown at the top of the dialog with the message of the application server, and the dialog stays open. "Remove" asks for confirmation in the row of the service. The rules are described in the [installation and deployment guide](SETUP.md), section 4.3.
+The button "Add service" of the section Services opens a dialog with the fields name, type ("SQL data service" or "IDF service"), domain, REST endpoint address, health endpoint address (preset to `/actuator/health`) and port. Each field explains its rule below it. "Edit" opens the same dialog with the values of the service. A rejected entry, for example a name that is taken or a REST endpoint address that names another port, is shown at the top of the dialog with the message of the application server, and the dialog stays open. "Remove" asks for confirmation in the row of the service. The rules are described in the [installation and deployment guide](SETUP.md), section 4.3. The domain list of the dialog marks a disabled domain with "(disabled)".
+
+The button "Add domain" of the section Domains opens a dialog with the name and the check box "Enabled"; "Edit" opens the same dialog with the values of the domain. A name that is taken is shown at the top of the dialog with the message of the application server, and the dialog stays open. "Disable" asks for confirmation in the row of the domain; "Enable" takes effect at once. "Delete" asks for confirmation and states when the services of the domain are removed with it. For a domain with prompt versions or prompts from users the button "Delete" is not available, and a hint on it states that such a domain can only be disabled. The rules are described in the [API reference](API.md), section 10.
 
 ## 5. v6 component library
 

@@ -3,6 +3,7 @@ package com.bbh.itss.makerchat.support
 import com.bbh.itss.makerchat.entity.config.Config
 import com.bbh.itss.makerchat.entity.user.UserProfile
 import com.bbh.itss.makerchat.entity.user.UserRoleConfig
+import com.bbh.itss.makerchat.entity.user.domain.DomainRegistry
 import com.bbh.securityrequest.validatesession.UserProfile as SecurityProfile
 import com.bbh.ta.platform.auth2.wrapper.SecurityContextAccessor
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -91,6 +92,7 @@ abstract class ApplicationSpecification extends Specification {
     }
 
     protected void storeReferenceData() {
+        leaveGeneratedDomainIdsAbove(FUND_ACCOUNTING)
         registerDomain(FOREIGN_EXCHANGE, 'Foreign Exchange', 1L)
         registerDomain(FUND_ACCOUNTING, 'Fund Accounting Central Pricing', null)
         def firstPrompt = entityManager.merge(new Config(domainId: FOREIGN_EXCHANGE, configVersion: 1L,
@@ -98,6 +100,18 @@ abstract class ApplicationSpecification extends Specification {
         entityManager.persist(new UserRoleConfig(userRoleFromAdminLite: FOREIGN_EXCHANGE_ROLE, configId: firstPrompt.listId,
                 createdBy: 'SYSTEM'))
         entityManager.flush()
+    }
+
+    private void leaveGeneratedDomainIdsAbove(long highestFixedId) {
+        def generated = 0L
+        while (generated <= highestFixedId) {
+            def placeholder = new DomainRegistry(domainDisplayName: 'Placeholder')
+            entityManager.persist(placeholder)
+            entityManager.flush()
+            generated = placeholder.domainId
+            entityManager.remove(placeholder)
+            entityManager.flush()
+        }
     }
 
     protected void registerDomain(long id, String name, Long activeVersion) {

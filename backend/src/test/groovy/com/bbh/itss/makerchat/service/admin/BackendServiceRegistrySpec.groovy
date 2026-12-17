@@ -167,21 +167,16 @@ class BackendServiceRegistrySpec extends Specification {
         registry.add(request(healthUrl: "http://oracle-service:9090/manage/health")).health() == "http://oracle-service:9090/manage/health"
     }
 
-    def "the services of a domain are read by type in the order in which they were added and named together for the domain"() {
+    def "the services of a domain are read by type in the order in which they were added and named together"() {
         given:
         repository.findByDomainIdAndTypeOrderByServiceIdAsc(FX, BackendServiceType.SQL) >> [kdb, standby]
         repository.findByDomainIdAndTypeOrderByServiceIdAsc(FX, BackendServiceType.IDF) >> []
-        repository.findByDomainIdOrderByServiceIdAsc(FX) >> [kdb, standby]
-        repository.findByDomainIdOrderByServiceIdAsc(PRICING) >> []
         repository.findByTypeOrderByServiceIdAsc(BackendServiceType.SQL) >> [kdb, standby]
 
         expect:
         registry.forDomain(FX, BackendServiceType.SQL) == [kdb, standby]
         registry.forDomain(null, BackendServiceType.SQL) == []
         registry.ofType(BackendServiceType.SQL) == [kdb, standby]
-        registry.labelFor(FX) == "KDB service, KDB service standby"
-        registry.labelFor(PRICING) == null
-        registry.labelFor(null) == null
         registry.labelFor(FX, BackendServiceType.SQL) == "KDB service, KDB service standby"
         registry.labelFor(FX, BackendServiceType.IDF) == null
     }

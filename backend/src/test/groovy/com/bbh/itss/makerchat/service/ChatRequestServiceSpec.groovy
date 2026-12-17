@@ -25,6 +25,8 @@ import org.springframework.web.reactive.function.client.WebClientRequestExceptio
 import spock.lang.Specification
 import spock.lang.Unroll
 
+import java.time.LocalDateTime
+
 class ChatRequestServiceSpec extends Specification {
 
     static final Long FX = 2L
@@ -374,6 +376,24 @@ class ChatRequestServiceSpec extends Specification {
         where:
         description                            | domainId
         "an unknown fund accounting question"  | FUND_ACCOUNTING
+    }
+
+    def "a question in a disabled domain is refused before a service is asked and the refusal is stored with the event"() {
+        given:
+        def request = question("Which pairs traded in 2026?")
+
+        when:
+        def response = service.processChatRequest(request)
+
+        then:
+        1 * domains.findByDomainId(FX) >> new DomainRegistry(domainId: FX, activeConfigVersion: 4L, disabledTimestamp: LocalDateTime.now())
+        response.message() == "This domain is disabled and takes no questions. Start a new chat in another domain."
+        response.dataTable() == null
+        response.eventId() == 41L
+        1 * audit.recordChatAuditResult(41L, ChatResultCode.DOMAIN_DISABLED.result)
+        0 * ai._
+        0 * kdb._
+        0 * idf._
     }
 
     def "a question in a domain without a registered service tells the user that an administrator can add one"() {

@@ -17,9 +17,13 @@ describe('PromptsComponent', () => {
     let api: jasmine.SpyObj<AdminApiService>;
     let notifications: jasmine.SpyObj<NotificationService>;
 
+    const state = {
+        enabled: true, promptVersions: 1, prompts: 0, lastPrompt: null, deletable: false, createdBy: 'SYSTEM',
+        createdTimestamp: '2026-10-01T09:00:00', updatedBy: null, updatedTimestamp: null,
+    };
     const domains: DomainInfo[] = [
-        {id: 2, name: 'Foreign Exchange', activeVersion: 2, backend: 'KDB'},
-        {id: 3, name: 'Fund Accounting', activeVersion: null, backend: null},
+        {id: 2, name: 'Foreign Exchange', activeVersion: 2, backend: 'KDB', ...state},
+        {id: 3, name: 'Fund Accounting', activeVersion: null, backend: null, ...state, enabled: false},
     ];
     const version = (overrides: Partial<PromptVersion>): PromptVersion => ({
         id: 10, domainId: 2, version: 1, prompt: 'First prompt', active: false, used: false, createdBy: 'A100001',
@@ -61,6 +65,8 @@ describe('PromptsComponent', () => {
         expect(page.querySelectorAll('.prompts__domain').length).toBe(2);
         expect(page.querySelector('.prompts__domain')?.textContent).toContain('KDB');
         expect(page.querySelectorAll('.prompts__domain')[1].textContent).toContain('No service registered');
+        expect(Array.from(page.querySelectorAll('.prompts__domain')).map(domain => domain.textContent?.includes('Disabled')))
+            .toEqual([false, true]);
         expect(page.querySelectorAll('tbody tr').length).toBe(2);
         expect(page.querySelector('tbody tr')?.textContent).toContain('Active');
         expect(api.promptVersions).toHaveBeenCalledWith(2);

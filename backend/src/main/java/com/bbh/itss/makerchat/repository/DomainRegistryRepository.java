@@ -10,4 +10,12 @@ import java.util.List;
 @Repository
 public interface DomainRegistryRepository extends JpaRepository<DomainRegistry, Long> {
     DomainRegistry findByDomainId(Long domainId);
+
+    List<DomainRegistry> findAllByOrderByDomainIdAsc();
+
+    List<DomainRegistry> findByDisabledTimestampIsNullOrderByDomainIdAsc();
+
+    boolean existsByDomainDisplayNameIgnoreCase(String domainDisplayName);
+
+    boolean existsByDomainDisplayNameIgnoreCaseAndDomainIdNot(String domainDisplayName, Long domainId);
 }

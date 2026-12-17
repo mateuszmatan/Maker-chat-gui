@@ -19,11 +19,22 @@ describe('AdminComponent', () => {
         fixture.detectChanges();
     };
 
-    it('starts on the prompts section with three tabs', () => {
-        expect(fixture.componentInstance.tabs.map(tab => tab.label)).toEqual(['Prompts', 'Metrics', 'Services']);
+    it('starts on the prompts section with four tabs', () => {
+        expect(fixture.componentInstance.tabs.map(tab => tab.label)).toEqual(['Prompts', 'Metrics', 'Services', 'Domains']);
         expect(page.querySelector('app-prompts')).not.toBeNull();
         expect(page.querySelector('app-metrics')).toBeNull();
         expect(page.querySelector('app-services')).toBeNull();
+        expect(page.querySelector('app-domains')).toBeNull();
+    });
+
+    it('shows the domains when the fourth tab is selected, by its index or by its label', () => {
+        selectTab(3);
+        expect(page.querySelector('app-domains')).not.toBeNull();
+        expect(page.querySelector('app-prompts')).toBeNull();
+
+        selectTab(0);
+        selectTab({label: 'Domains'});
+        expect(page.querySelector('app-domains')).not.toBeNull();
     });
 
     it('shows the status of the services when the third tab is selected', () => {

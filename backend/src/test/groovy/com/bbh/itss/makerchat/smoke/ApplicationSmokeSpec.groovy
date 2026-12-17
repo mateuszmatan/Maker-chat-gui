@@ -151,6 +151,33 @@ class ApplicationSmokeSpec extends ApplicationSpecification {
         versionsAfterTheQuestion*.used == [true, false]
     }
 
+    def "an administrator adds a domain, disables it and deletes it while it has no prompts"() {
+        given:
+        signInAsAdministrator()
+
+        when:
+        def created = send(MockMvcRequestBuilders.post('/api/admin/domains'), [name: 'Securities Lending'])
+        def added = json(created)
+        signIn(BUSINESS_USER)
+        def offered = openApplication().domains*.name
+        signInAsAdministrator()
+        def disabled = putJson("/api/admin/domains/${added.id}", [name: 'Securities Lending', enabled: false])
+        signIn(BUSINESS_USER)
+        def offeredWhileDisabled = openApplication().domains*.name
+        signInAsAdministrator()
+        def deleted = delete("/api/admin/domains/${added.id}")
+
+        then:
+        created.status == 201
+        added.enabled
+        added.deletable
+        offered == ['Foreign Exchange', 'Fund Accounting Central Pricing', 'Securities Lending']
+        !disabled.enabled
+        offeredWhileDisabled == ['Foreign Exchange', 'Fund Accounting Central Pricing']
+        deleted.status == 200
+        getJson('/api/admin/domains')*.name == ['Foreign Exchange', 'Fund Accounting Central Pricing']
+    }
+
     def "an administrator reads the prompt metrics per day, user and domain"() {
         given:
         openApplication()
@@ -213,7 +240,7 @@ class ApplicationSmokeSpec extends ApplicationSpecification {
         description.paths.keySet().containsAll(['/api/chat', '/api/access', '/api/gpm/events', '/api/gpm/events/{eventId}',
                                                 '/api/gpm/services'])
         description.paths.keySet().findAll { it.startsWith('/api/admin') } ==
-                ['/api/admin/domains', '/api/admin/domains/{domainId}/prompts', '/api/admin/prompts/{id}',
+                ['/api/admin/domains', '/api/admin/domains/{id}', '/api/admin/domains/{domainId}/prompts', '/api/admin/prompts/{id}',
                  '/api/admin/prompts/{id}/active', '/api/admin/metrics', '/api/admin/services', '/api/admin/backend-services',
                  '/api/admin/backend-services/{id}'] as Set
         description.tags*.name.containsAll(['Admin panel', 'GPM view'])

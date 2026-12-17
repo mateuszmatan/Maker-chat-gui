@@ -169,7 +169,7 @@
                 <label class="form-label" for="service-domain">Domain</label>
                 <select id="service-domain" class="form-select" [ngModel]="editing.domainId" (ngModelChange)="updateForm({domainId: $event})">
                     @for (domain of domains(); track domain.id) {
-                        <option [ngValue]="domain.id">{{ domain.name }}</option>
+                        <option [ngValue]="domain.id">{{ domain.name }}{{ domain.enabled ? '' : ' (disabled)' }}</option>
                     }
                 </select>
                 <div class="app-hint">The service answers the questions of this domain.</div>

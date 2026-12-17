@@ -11,7 +11,7 @@
 
 AIden is the web application of the BBH Maker-chat platform. A business user asks a question in plain language. The application has AI Lab translate the question into SQL, runs the SQL through a data service of the selected domain and presents the result as a table that can be sorted and exported.
 
-This repository contains the complete application: the Angular user interface and the Spring Boot application server that serves it. The application server also owns everything that concerns the governance of the platform: the prompt versions of every domain, the registry of the backend services, the usage metrics, the audit log of every request and the status of the services it calls. Users, their permissions and their roles are administered in AdminLite and are not part of this application.
+This repository contains the complete application: the Angular user interface and the Spring Boot application server that serves it. The application server also owns everything that concerns the governance of the platform: the domains, the prompt versions of every domain, the registry of the backend services, the usage metrics, the audit log of every request and the status of the services it calls. Users, their permissions and their roles are administered in AdminLite and are not part of this application.
 
 ## 2. Position in the platform
 
@@ -41,6 +41,7 @@ The components, the path of one question through them and the timing of every st
 - **Admin panel, prompts.** All prompt versions of a domain. A prompt is added as a new version, and any version can be made the active one. Every domain has exactly one active version, and every request to AI Lab carries the active version of its domain. A version that a request has used keeps its text: it cannot be deleted, and an edit of it is saved as a new version. A version that no request has used can still be edited or deleted.
 - **Admin panel, metrics.** Prompts per day, per user and per domain, the percentage of failed requests and the 95th percentile of the response time, in total and separately for AI Lab and for the data service.
 - **Admin panel, services.** Backend services are added with **Add service** (name, type, domain, REST endpoint address, health endpoint address and port), changed and removed at run time, without a change of the configuration or a restart. Every backend service, AI Lab, the audit database and the dictionary of sensitive terms are shown with a green or red status, the time of the last response and the response time.
+- **Admin panel, domains.** Domains are added with **Add domain**, renamed, disabled and enabled at run time. A disabled domain is not offered in the chat and takes no questions; its prompts, services and events are kept. A domain can be deleted only while it has neither prompt versions nor prompts from users; a domain with prompts can only be disabled. The table shows for every domain its state, its active prompt version, the time of its last prompt and its backend services.
 - **GPM view (Global Production Management).** The event log as a table that can be sorted and filtered, with the LAN ID, the date and time of execution and the first 30 characters of the prompt. A failed event shows the reason of its failure, and a notice above the table names the services that are not responding. The details of an event show the processing stages as a pipeline and the whole communication path, with the result and the time of every measured step and with the details that explain a failure.
 - **Several backend services.** One data service per database, and several services in one domain. The services of a domain are asked in the order in which they were registered; when one does not respond, the next one is asked. The registry is stored in the audit database, whose structure is described by a Liquibase changelog.
 - **Independent start.** The application starts and stays in operation when a data service, IDF or AI Lab is not running. A question that needs such a service is answered with the message that the service is not responding, and a question in a domain without a registered service with the message that one can be added in the Admin panel.
@@ -58,7 +59,7 @@ The application is built and run inside the BBH network. The build resolves its 
 
 The first command runs the backend tests with the coverage requirement, builds the frontend and packages both into `backend/build/libs/makerchat.war`. The second command builds the frontend when its sources have changed, copies it into the backend and starts the application server on `http://localhost:8080` with the profile `local`. This profile keeps the audit data in an H2 database in memory, which Liquibase creates and the sample data fills at every start, and it needs no other service to be running.
 
-After the first deployment of this version to an environment, apply the database changelog and register the backend services of the environment in the Admin panel, as described in the [installation and deployment guide](docs/SETUP.md), sections 4.3 and 4.7.
+After the first deployment of this version to an environment, apply the database changelog, register the backend services of the environment in the Admin panel and check its domains there, as described in the [installation and deployment guide](docs/SETUP.md), sections 4.3, 4.7 and 4.8.
 
 Prerequisites, configuration, the container image and the deployment pipelines are described in the [installation and deployment guide](docs/SETUP.md).
 
@@ -79,7 +80,7 @@ Prerequisites, configuration, the container image and the deployment pipelines a
 |---|---|
 | [Architecture and request flow](docs/ARCHITECTURE.md) | Components, communication diagram, the path of a question with the time of each step, the presentation of that path in the GPM view |
 | [Installation and deployment guide](docs/SETUP.md) | Prerequisites, build, configuration, local run, container image, deployment to OpenShift, operation and troubleshooting |
-| [Backend guide](docs/BACKEND.md) | Structure of the application server, chat flow, backend services and their registry, prompt versions, permissions, audit data and database changelog, metrics |
+| [Backend guide](docs/BACKEND.md) | Structure of the application server, chat flow, backend services and their registry, domains and prompt versions, permissions, audit data and database changelog, metrics |
 | [Frontend guide](docs/FRONTEND.md) | Structure of the Angular application, views, use of the v6 component library, styling |
 | [API reference](docs/API.md) | All REST endpoints with requests, responses, errors and examples |
 | [Testing guide](docs/TESTING.md) | Test levels, how to run them, coverage requirement, performance limits |

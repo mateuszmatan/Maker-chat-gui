@@ -7,6 +7,7 @@ import com.bbh.itss.makerchat.entity.config.Config
 import com.bbh.itss.makerchat.entity.service.BackendService
 import com.bbh.itss.makerchat.entity.service.BackendServiceType
 import com.bbh.itss.makerchat.entity.user.UserProfile
+import com.bbh.itss.makerchat.entity.user.domain.DomainRegistry
 import com.bbh.itss.makerchat.repository.BackendServiceRepository
 import com.bbh.itss.makerchat.repository.ChatGroupRepository
 import com.bbh.itss.makerchat.repository.ConfigRepository
@@ -16,6 +17,7 @@ import com.bbh.itss.makerchat.repository.FeedbackIssueReasonRepository
 import com.bbh.itss.makerchat.repository.RoleConfigRepository
 import com.bbh.itss.makerchat.repository.UserRepository
 import com.bbh.itss.makerchat.service.admin.BackendServiceRegistry
+import com.bbh.itss.makerchat.service.admin.DomainAdminService
 import com.bbh.itss.makerchat.service.admin.EventLogService
 import com.bbh.itss.makerchat.service.admin.EventLogService.Filter
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -46,6 +48,7 @@ class EmbeddedAuditDatabaseSpec extends Specification {
     static final String LOCAL_USER = 'T100001'
     static final long FOREIGN_EXCHANGE = 2L
     static final long FUND_ACCOUNTING = 3L
+    static final long SECURITIES_LENDING = 4L
     static final Set<String> ROLES_OF_EVERY_USER = ['AIDEN_FX', 'P_FA_STAT_V', 'P_FA_CASH_V'] as Set
 
     @Configuration(proxyBeanMethods = false)
@@ -59,6 +62,12 @@ class EmbeddedAuditDatabaseSpec extends Specification {
         @Bean
         BackendServiceRegistry backendServiceRegistry(BackendServiceRepository services, DomainRegistryRepository domains) {
             new BackendServiceRegistry(services, domains, null)
+        }
+
+        @Bean
+        DomainAdminService domainAdminService(DomainRegistryRepository domains, ConfigRepository prompts, EventRepository events,
+                                              BackendServiceRepository services) {
+            new DomainAdminService(domains, prompts, events, services, null)
         }
     }
 
@@ -86,6 +95,8 @@ class EmbeddedAuditDatabaseSpec extends Specification {
     BackendServiceRepository backendServices
     @Autowired
     BackendServiceRegistry registry
+    @Autowired
+    DomainAdminService domainAdmin
 
     def "an in-memory database is built without the password store and without the settings of the external database"() {
         expect:
@@ -103,15 +114,53 @@ class EmbeddedAuditDatabaseSpec extends Specification {
     def "the schema holds the domains, their prompt versions and the reference data"() {
         expect:
         domains.findAll().collectEntries { [it.domainId, it.domainDisplayName] } ==
-                [(FOREIGN_EXCHANGE): 'Foreign Exchange', (FUND_ACCOUNTING): 'Fund Accounting Central Pricing']
-        domains.findAll().every { it.activeConfigVersion == 1L }
+                [(FOREIGN_EXCHANGE): 'Foreign Exchange', (FUND_ACCOUNTING): 'Fund Accounting Central Pricing',
+                 (SECURITIES_LENDING): 'Securities Lending']
+        domains.findAll().findAll { it.enabled }.every { it.activeConfigVersion == 1L }
         prompts.findByDomainIdOrderByConfigVersionDesc(FOREIGN_EXCHANGE)*.configVersion == [2L, 1L]
         prompts.findByDomainIdOrderByConfigVersionDesc(FUND_ACCOUNTING)*.configVersion == [1L]
         roles.findByUserRoleFromAdminLiteIn(ROLES_OF_EVERY_USER as List)*.userRoleFromAdminLite as Set == ROLES_OF_EVERY_USER
         feedbackReasons.count() == 3
         dataSource.connection.withCloseable { connection ->
             connection.createStatement().executeQuery('SELECT COUNT(*) FROM DATABASECHANGELOG').with { next(); getInt(1) }
-        } == 13
+        } == 15
+    }
+
+    def "the chat is offered the two enabled sample domains and the disabled one stays in the registry"() {
+        expect:
+        domains.findByDisabledTimestampIsNullOrderByDomainIdAsc()*.domainId == [FOREIGN_EXCHANGE, FUND_ACCOUNTING]
+        !domains.findByDomainId(SECURITIES_LENDING).enabled
+        domains.existsByDomainDisplayNameIgnoreCase('foreign exchange')
+        !domains.existsByDomainDisplayNameIgnoreCaseAndDomainIdNot('FOREIGN EXCHANGE', FOREIGN_EXCHANGE)
+    }
+
+    def "the Admin panel lists every sample domain with its state, prompt versions, services and the time of the last prompt"() {
+        given:
+        def newestPrompt = events.findAll(Sort.by(Sort.Direction.DESC, 'requestTimestamp')).first().requestTimestamp
+
+        when:
+        def listed = domainAdmin.list()
+
+        then:
+        listed*.name() == ['Foreign Exchange', 'Fund Accounting Central Pricing', 'Securities Lending']
+        listed*.enabled() == [true, true, false]
+        listed*.activeVersion() == [1L, 1L, null]
+        listed*.promptVersions() == [2L, 1L, 0L]
+        listed*.prompts().sum() == 47
+        listed*.prompts().last() == 0
+        listed*.lastPrompt().take(2).max() == newestPrompt
+        listed*.lastPrompt().take(2).every { Duration.between(it, newestPrompt).toDays() < 12 }
+        listed*.lastPrompt().last() == null
+        listed*.backend() == ['KDB service, KDB service standby', 'IDF service', null]
+        listed*.deletable() == [false, false, true]
+    }
+
+    def "only a domain without prompt versions and without prompts from users is free to be deleted"() {
+        expect:
+        prompts.existsByDomainId(FOREIGN_EXCHANGE)
+        events.existsByChatGroupDomainId(FUND_ACCOUNTING)
+        !prompts.existsByDomainId(SECURITIES_LENDING)
+        !events.existsByChatGroupDomainId(SECURITIES_LENDING)
     }
 
     def "the sample services are registered in the domains: two data services for foreign exchange and an IDF service for pricing"() {
@@ -122,7 +171,6 @@ class EmbeddedAuditDatabaseSpec extends Specification {
                 ['IDF service', BackendServiceType.IDF, 'Fund Accounting Central Pricing', 'http://localhost:8089/api/query', 'http://localhost:8089/actuator/health']]
         registry.forDomain(FOREIGN_EXCHANGE, BackendServiceType.SQL)*.name == ['KDB service', 'KDB service standby']
         registry.forDomain(FUND_ACCOUNTING, BackendServiceType.IDF)*.name == ['IDF service']
-        registry.labelFor(FOREIGN_EXCHANGE) == 'KDB service, KDB service standby'
     }
 
     def "the active prompt versions keep the prompt built into the application, so a real AI Lab gets the real prompt"() {
@@ -212,8 +260,11 @@ class EmbeddedAuditDatabaseSpec extends Specification {
         def service = backendServices.save(new BackendService(name: 'Oracle data service', type: BackendServiceType.SQL,
                 domainId: FOREIGN_EXCHANGE, endpointUrl: 'http://localhost/api/oracle/query', healthUrl: '/actuator/health', port: 8084,
                 createdBy: 'SYSTEM', createdTimestamp: LocalDateTime.now()))
+        def domain = domains.save(new DomainRegistry(domainDisplayName: 'New domain', createdTimestamp: LocalDateTime.now()))
 
         then:
+        domain.domainId == 5L
+        domain.enabled
         user.userId == 5L
         prompt.listId == 4L
         conversation.groupId == 41L
@@ -221,6 +272,7 @@ class EmbeddedAuditDatabaseSpec extends Specification {
         events.findByEventId(event.eventId).get().sqlExecuted.length() == generatedSql.length()
 
         cleanup:
+        domains.delete(domain)
         backendServices.delete(service)
         events.delete(event)
         conversations.delete(conversation)

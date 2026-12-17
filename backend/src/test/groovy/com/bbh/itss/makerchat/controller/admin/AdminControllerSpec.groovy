@@ -3,11 +3,13 @@ package com.bbh.itss.makerchat.controller.admin
 import com.bbh.itss.makerchat.config.AccessConfig
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.Access
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.BackendServiceRequest
+import com.bbh.itss.makerchat.dto.admin.AdminDtos.DomainRequest
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.PromptRequest
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.ServiceStatus
 import com.bbh.itss.makerchat.entity.service.BackendServiceType
 import com.bbh.itss.makerchat.service.admin.AccessService
 import com.bbh.itss.makerchat.service.admin.BackendServiceRegistry
+import com.bbh.itss.makerchat.service.admin.DomainAdminService
 import com.bbh.itss.makerchat.service.admin.EventLogService
 import com.bbh.itss.makerchat.service.admin.PromptAdminService
 import com.bbh.itss.makerchat.service.admin.ServiceStatusService
@@ -29,7 +31,8 @@ class AdminControllerSpec extends Specification {
     def accessService = Mock(AccessService)
     def services = Mock(ServiceStatusService)
     def registry = Mock(BackendServiceRegistry)
-    def admin = new AdminController(prompts, events, services, registry)
+    def domains = Mock(DomainAdminService)
+    def admin = new AdminController(prompts, events, services, registry, domains)
     def gpm = new GpmController(events, accessService, services)
 
     def "admin endpoints delegate to the services"() {
@@ -38,7 +41,6 @@ class AdminControllerSpec extends Specification {
         def day = LocalDate.of(2026, 1, 1)
 
         when:
-        admin.domains()
         admin.versions(2L)
         admin.addPrompt(2L, prompt)
         admin.editPrompt(10L, prompt)
@@ -47,13 +49,29 @@ class AdminControllerSpec extends Specification {
         admin.metrics(day, day)
 
         then:
-        1 * prompts.domains()
         1 * prompts.versions(2L)
         1 * prompts.add(2L, prompt)
         1 * prompts.edit(10L, prompt)
         1 * prompts.activate(10L)
         1 * prompts.delete(10L)
         1 * events.metrics(day, day)
+    }
+
+    def "the domain endpoints delegate to the domain administration"() {
+        given:
+        def request = new DomainRequest("Securities Lending", true)
+
+        when:
+        admin.domains()
+        admin.addDomain(request)
+        admin.editDomain(4L, request)
+        admin.deleteDomain(4L)
+
+        then:
+        1 * domains.list()
+        1 * domains.add(request)
+        1 * domains.edit(4L, request)
+        1 * domains.delete(4L)
     }
 
     def "the backend service endpoints delegate to the registry"() {

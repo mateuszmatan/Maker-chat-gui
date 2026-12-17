@@ -5,6 +5,7 @@ import {
     BackendService,
     BackendServiceRequest,
     DomainInfo,
+    DomainRequest,
     Metrics,
     PromptRequest,
     PromptVersion,
@@ -20,6 +21,18 @@ export class AdminApiService {
 
     domains(): Observable<DomainInfo[]> {
         return this.http.get<DomainInfo[]>(`${API}/domains`);
+    }
+
+    addDomain(request: DomainRequest): Observable<DomainInfo> {
+        return this.http.post<DomainInfo>(`${API}/domains`, request);
+    }
+
+    editDomain(id: number, request: DomainRequest): Observable<DomainInfo> {
+        return this.http.put<DomainInfo>(`${API}/domains/${id}`, request);
+    }
+
+    deleteDomain(id: number): Observable<void> {
+        return this.http.delete<void>(`${API}/domains/${id}`);
     }
 
     promptVersions(domainId: number): Observable<PromptVersion[]> {

@@ -3,7 +3,6 @@ package com.bbh.itss.makerchat.service.admin;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
-import com.bbh.itss.makerchat.dto.admin.AdminDtos.DomainInfo;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.PromptRequest;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.PromptVersion;
 import com.bbh.itss.makerchat.entity.config.Config;
@@ -33,13 +32,7 @@ public class PromptAdminService {
     private final ConfigRepository configRepository;
     private final DomainRegistryRepository domainRepository;
     private final EventRepository eventRepository;
-    private final BackendServiceRegistry registry;
     private final AccessService accessService;
-
-    public List<DomainInfo> domains() {
-        return domainRepository.findAll().stream().map(d -> new DomainInfo(d.getDomainId(), d.getDomainDisplayName(),
-                d.getActiveConfigVersion(), registry.labelFor(d.getDomainId()))).toList();
-    }
 
     public List<PromptVersion> versions(Long domainId) {
         Long active = domain(domainId).getActiveConfigVersion();

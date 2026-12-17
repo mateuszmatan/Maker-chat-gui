@@ -5,7 +5,7 @@
 | **Document** | Architecture and request flow |
 | **Application** | `maker-chat-gui` (AIden) |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 16 December 2026 |
+| **Last updated** | 17 December 2026 |
 
 This document describes the components of AIden, the path one question takes through them, and how the Global Production Management (GPM) view presents that path for a single event. It is written from the code of this repository and of the KDB data service. The diagrams are kept in this document as source in Mermaid notation, so that they are drawn from the source by any tool that supports the notation. The documentation contains no image files.
 
@@ -70,8 +70,8 @@ The two components with the bold outline are built from this repository. A dashe
 | Component | Responsibility | Location |
 |---|---|---|
 | AIden GUI, browser | Angular application with the Chat, GPM and Admin tabs. It sends one request per question and shows the answer. | `frontend/` |
-| AIden GUI, server | Spring Boot application packaged as a WAR. It serves the Angular application and the REST API under `/api`, runs the chat flow, owns prompt versions, metrics and the event log, and reports the status of the services it calls. | `backend/` |
-| Audit database | Oracle schema owned by the GUI server. It holds the event log, the prompt versions per domain, the active version per domain, the registered backend services, the user profiles and the role mapping. Its structure is described by a Liquibase changelog. On a workstation, the profile `local` replaces it with an H2 database in memory that is filled with sample data. | BBH infrastructure |
+| AIden GUI, server | Spring Boot application packaged as a WAR. It serves the Angular application and the REST API under `/api`, runs the chat flow, owns the domains, prompt versions, metrics and the event log, and reports the status of the services it calls. | `backend/` |
+| Audit database | Oracle schema owned by the GUI server. It holds the event log, the domains with their state, the prompt versions per domain, the active version per domain, the registered backend services, the user profiles and the role mapping. Its structure is described by a Liquibase changelog. On a workstation, the profile `local` replaces it with an H2 database in memory that is filled with sample data. | BBH infrastructure |
 | AI Lab Proxy and LLM | AI Lab turns a question and a system prompt into SQL. The GUI server calls the AI Lab endpoint; AI Lab calls the language model. | AI Lab |
 | Data services | One service per database, registered in the Admin panel as a SQL data service of one or more domains. A data service receives SQL, runs it against its database and returns a data table. The KDB data service is in use. | separate repositories |
 | IDF | SPARQL endpoint, registered in the Admin panel as an IDF service. It answers the prepared queries of the Fund Accounting domain and provides the dictionary of sensitive terms. | BBH infrastructure |
@@ -201,6 +201,7 @@ A span that ends in a failure has no closing timestamp of its own. It is then me
 | No data service of the domain responds: each cannot be reached, does not answer in time or answers with HTTP 502, 503 or 504 | Step 12 | The message `<name> is not responding (<reason>).` for every data service of the domain, and the SQL | Data backend, named after the last service asked, failed; steps 10 and 11 not known |
 | A data service or its database reports an error | Step 12 | The error of the database or of the service, and the SQL. The next service is not asked. | Data backend failed; steps 10 and 11 not known |
 | Domain served by IDF | No AI Lab call | The rows returned by the prepared SPARQL query, a message that no information is available, or the message `<name> is not responding (<reason>).` for every IDF service of the domain | Stages AIden GUI and the IDF service |
+| Disabled domain | Step 3 | The message `This domain is disabled and takes no questions. Start a new chat in another domain.` | Stage AIden GUI failed at the step that finds the domain disabled |
 | Domain without a registered service | Step 3 | The message `No backend service is registered for this domain. An administrator can add one in the Admin panel under Services.` | Stage AIden GUI failed at the lookup of a backend service |
 
 In every case the path ends with steps 13 to 15: the message is stored in the audit database and returned to the browser. The AI Lab call and the data service call each time out after 120 seconds by default (`api.ai-lab.timeoutSeconds`, `api.data-service-timeout`).

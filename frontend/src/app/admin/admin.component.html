@@ -1,7 +1,7 @@
 <section class="app-page">
     <header class="app-page__header">
         <h1 class="app-page__title">Administration</h1>
-        <p class="app-page__subtitle">Prompt versions per domain, prompt metrics and the status of the services</p>
+        <p class="app-page__subtitle">Prompt versions per domain, prompt metrics, the status of the services and the domains</p>
     </header>
 
     <v6-table-tabs [tabsConfig]="tabs" [selectedTabIndex]="selectedSection()" (selectionChanged)="selectSection($event)"/>
@@ -16,6 +16,9 @@
             }
             @case (2) {
                 <app-services/>
+            }
+            @case (3) {
+                <app-domains/>
             }
         }
     </div>

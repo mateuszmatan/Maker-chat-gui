@@ -10,6 +10,9 @@
                     <span class="prompts__domain-name">{{ domain.name }}</span>
                     <span class="prompts__domain-meta">
                         <span class="app-tag">{{ domain.backend ?? 'No service registered' }}</span>
+                        @if (!domain.enabled) {
+                            <span class="app-tag">Disabled</span>
+                        }
                         <span>{{ domain.activeVersion === null ? 'No active prompt' : 'Active version ' + domain.activeVersion }}</span>
                     </span>
                 </button>

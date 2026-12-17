@@ -1,0 +1,90 @@
+.domains__refresh {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px 16px;
+}
+
+.domains__summary {
+    margin: 0 0 12px;
+    padding: 10px 14px;
+    border: 1px solid var(--app-border);
+    border-left: 4px solid var(--app-success);
+    background: #ffffff;
+    font-weight: 600;
+    color: var(--app-success);
+}
+
+.domains__summary--disabled {
+    border-left-color: var(--app-muted);
+    color: var(--app-navy);
+}
+
+.domains__table {
+    position: relative;
+    min-height: 120px;
+}
+
+.domains__row--disabled td:first-child {
+    box-shadow: inset 3px 0 0 var(--app-muted);
+}
+
+.domains__state {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 600;
+}
+
+.domains__state--enabled {
+    color: var(--app-success);
+}
+
+.domains__state--disabled {
+    color: var(--app-muted);
+}
+
+.domains__dot {
+    flex: 0 0 auto;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.domains__state--enabled .domains__dot {
+    box-shadow: 0 0 0 3px rgba(27, 127, 75, 0.18);
+}
+
+.domains__name {
+    font-weight: 600;
+    color: var(--app-navy);
+}
+
+.domains__row--disabled .domains__name {
+    color: var(--app-muted);
+}
+
+.domains__services {
+    min-width: 180px;
+    overflow-wrap: anywhere;
+}
+
+.domains__confirm {
+    display: block;
+    max-width: 280px;
+    margin: 0 0 6px auto;
+    white-space: normal;
+    font-weight: 600;
+    color: var(--app-red);
+}
+
+.domains__form {
+    display: grid;
+    gap: 16px;
+}
+
+.domains__field .app-hint {
+    margin-top: 4px;
+}

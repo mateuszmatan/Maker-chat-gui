@@ -1,0 +1,132 @@
+<div class="app-toolbar">
+    <div>
+        <h2 class="app-section-title">Domains</h2>
+        <p class="app-hint">A domain groups the prompt versions, the backend services and the questions of one business area. The chat offers every enabled domain. A disabled domain is hidden from the chat and takes no questions; its prompts, services and events are kept. A domain that has prompts cannot be deleted, only disabled.</p>
+    </div>
+    <div class="domains__refresh">
+        <button type="button" class="btn btn-secondary" [disabled]="loading()" (click)="refresh()">Refresh</button>
+        <button type="button" class="btn btn-primary domains__add" (click)="startAdding()">Add domain</button>
+    </div>
+</div>
+
+@if (readFailure(); as failure) {
+    <div class="alert alert-danger" role="alert">{{ failure }}</div>
+}
+
+@if (domains().length) {
+    <p class="domains__summary" [class.domains__summary--disabled]="disabledCount() > 0" role="status">{{ summary() }}</p>
+}
+
+<div class="domains__table">
+    @if (loading() && !domains().length) {
+        <v6-loader [coverParent]="true"/>
+    }
+
+    <div class="table-responsive">
+        <table class="table app-table domains__list">
+            <thead>
+            <tr>
+                <th scope="col">Status</th>
+                <th scope="col">Domain</th>
+                <th scope="col">Active prompt</th>
+                <th scope="col">Last prompt</th>
+                <th scope="col">Services</th>
+                <th scope="col" class="app-table__actions">Actions</th>
+            </tr>
+            </thead>
+            <tbody>
+                @for (domain of domains(); track domain.id) {
+                    <tr [class.domains__row--disabled]="!domain.enabled">
+                        <td class="app-table__nowrap">
+                            <span class="domains__state" [class.domains__state--enabled]="domain.enabled" [class.domains__state--disabled]="!domain.enabled">
+                                <span class="domains__dot" aria-hidden="true"></span>
+                                {{ domain.enabled ? 'Enabled' : 'Disabled' }}
+                            </span>
+                            <div class="app-hint">{{ domain.enabled ? 'Offered in the chat' : 'Hidden from the chat' }}</div>
+                        </td>
+                        <td>
+                            <span class="domains__name">{{ domain.name }}</span>
+                            <div class="app-hint">Domain {{ domain.id }}</div>
+                        </td>
+                        <td class="app-table__nowrap">
+                            @if (domain.activeVersion !== null) {
+                                Version {{ domain.activeVersion }}
+                            } @else {
+                                <span class="app-hint">No active prompt</span>
+                            }
+                            <div class="app-hint">{{ versionCount(domain) }}</div>
+                        </td>
+                        <td class="app-table__nowrap">
+                            @if (domain.lastPrompt; as lastPrompt) {
+                                {{ lastPrompt | bbhDate: true }}
+                                <div class="app-hint">{{ promptCount(domain) }}</div>
+                            } @else {
+                                <span class="app-hint">No prompt yet</span>
+                            }
+                        </td>
+                        <td class="domains__services">
+                            @if (domain.backend; as services) {
+                                {{ services }}
+                            } @else {
+                                <span class="app-hint">No service registered</span>
+                            }
+                        </td>
+                        <td class="app-table__actions">
+                            @if (isPending(domain, 'disable')) {
+                                <span class="domains__confirm">Disable {{ domain.name }}? The chat stops offering it.</span>
+                                <button type="button" class="btn btn-primary btn-sm" [disabled]="busy()" (click)="setEnabled(domain, false)">Disable</button>
+                                <button type="button" class="btn btn-secondary btn-sm" (click)="pending.set(undefined)">Cancel</button>
+                            } @else if (isPending(domain, 'delete')) {
+                                <span class="domains__confirm">Delete {{ domain.name }}{{ domain.backend ? ' and its services' : '' }}?</span>
+                                <button type="button" class="btn btn-primary btn-sm" [disabled]="busy()" (click)="remove(domain)">Delete</button>
+                                <button type="button" class="btn btn-secondary btn-sm" (click)="pending.set(undefined)">Cancel</button>
+                            } @else {
+                                <button type="button" class="btn btn-secondary btn-sm" (click)="startEditing(domain)">Edit</button>
+                                @if (domain.enabled) {
+                                    <button type="button" class="btn btn-secondary btn-sm" (click)="ask(domain, 'disable')">Disable</button>
+                                } @else {
+                                    <button type="button" class="btn btn-secondary btn-sm" [disabled]="busy()" (click)="setEnabled(domain, true)">Enable</button>
+                                }
+                                <span [v6Tooltip]="deletionRefusal" [v6TooltipDisabled]="domain.deletable">
+                                    <button type="button" class="btn btn-secondary btn-sm" [disabled]="!domain.deletable" (click)="ask(domain, 'delete')">Delete</button>
+                                </span>
+                            }
+                        </td>
+                    </tr>
+                } @empty {
+                    <tr>
+                        <td colspan="6" class="app-empty">{{ loading() ? 'Reading the domains…' : 'No domain is registered. Add one so that the chat can offer it.' }}</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (form(); as editing) {
+    <app-modal [title]="formTitle()" (closed)="form.set(undefined)">
+        @if (formFailure(); as failure) {
+            <div class="alert alert-danger domains__form-failure" role="alert">{{ failure }}</div>
+        }
+        <div class="domains__form">
+            <div class="domains__field">
+                <label class="form-label" for="domain-name">Name</label>
+                <input id="domain-name" class="form-control" [maxLength]="longestName" placeholder="Foreign Exchange"
+                       [ngModel]="editing.name" (ngModelChange)="updateForm({name: $event})"/>
+                <div class="app-hint">Shown in the domain list of the chat, in the Admin panel and in the GPM view.</div>
+            </div>
+            <div class="domains__field">
+                <label class="form-check">
+                    <input id="domain-enabled" type="checkbox" class="form-check-input"
+                           [ngModel]="editing.enabled" (ngModelChange)="updateForm({enabled: $event})"/>
+                    <span class="form-check-label">Enabled</span>
+                </label>
+                <div class="app-hint">An enabled domain is offered in the chat. Leave it disabled until its prompt and its services are ready.</div>
+            </div>
+        </div>
+        <button modalFooter type="button" class="btn btn-secondary" (click)="form.set(undefined)">Cancel</button>
+        <button modalFooter type="button" class="btn btn-primary" [disabled]="busy() || !formComplete()" (click)="save()">
+            {{ editing.id === undefined ? 'Add domain' : 'Save changes' }}
+        </button>
+    </app-modal>
+}

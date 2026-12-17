@@ -185,10 +185,11 @@ The structure of the audit database is described by the Liquibase changelog `bac
 |---|---|---|
 | `001-audit-schema-of-the-embedded-database.yaml` | The eleven audit tables that already exist in the Oracle schema of the environments | The embedded H2 database only (`dbms: h2`). On Oracle these change sets are skipped. |
 | `002-backend-service-registry.yaml` | The table `DIM_BACKEND_SERVICE` with its index, and the column `BACKEND_SERVICE_NAME` of `FCT_EVENT_LOG` | Every database |
+| `003-domain-administration.yaml` | The column `DISABLED_TIMESTAMP` of `DIM_DOMAIN_REGISTRY`, and one update that disables every domain other than the domains 2 and 3 | Every database |
 
 Liquibase records the applied change sets in the tables `DATABASECHANGELOG` and `DATABASECHANGELOGLOCK` of the schema and applies every change set once.
 
-Liquibase is switched off by default (`spring.liquibase.enabled: false`) because the database account of the application normally has no privilege to create tables. The embedded database of section 4.6 is the exception: it receives the changelog at every start, whatever the setting. A run of the profile `local` against Oracle, as in section 5.4, therefore changes nothing in the Oracle schema. The changes for Oracle are applied before the first start of this version, because the application server writes the column `BACKEND_SERVICE_NAME` with every question. There are two ways:
+Liquibase is switched off by default (`spring.liquibase.enabled: false`) because the database account of the application normally has no privilege to create tables. The embedded database of section 4.6 is the exception: it receives the changelog at every start, whatever the setting. A run of the profile `local` against Oracle, as in section 5.4, therefore changes nothing in the Oracle schema. The changes for Oracle are applied before the first start of this version, because the application server writes the column `BACKEND_SERVICE_NAME` with every question and reads the column `DISABLED_TIMESTAMP` whenever it reads a domain. There are two ways:
 
 1. Start the application server once with an account that may change the audit schema. Liquibase then connects with this account; the application itself keeps its own account. The values can also be set as the environment variables `SPRING_LIQUIBASE_ENABLED`, `SPRING_LIQUIBASE_URL`, `SPRING_LIQUIBASE_USER`, `SPRING_LIQUIBASE_PASSWORD` and `SPRING_LIQUIBASE_DEFAULT_SCHEMA`.
 
@@ -224,9 +225,40 @@ CREATE TABLE DIM_BACKEND_SERVICE (
 CREATE INDEX IX_BACKEND_SERVICE_DOMAIN ON DIM_BACKEND_SERVICE(DOMAIN_ID);
 
 ALTER TABLE FCT_EVENT_LOG ADD BACKEND_SERVICE_NAME VARCHAR2(100);
+
+ALTER TABLE DIM_DOMAIN_REGISTRY ADD DISABLED_TIMESTAMP TIMESTAMP;
+
+UPDATE DIM_DOMAIN_REGISTRY SET DISABLED_TIMESTAMP = CURRENT_TIMESTAMP WHERE DOMAIN_ID NOT IN (2, 3);
 ```
 
-When the application connects with an account other than the owner of the schema, grant that account `SELECT`, `INSERT`, `UPDATE` and `DELETE` on `DIM_BACKEND_SERVICE`, as for the other audit tables.
+The update runs once. Before the domains were administered, the chat offered the domains 2 (Foreign Exchange) and 3 (Fund Accounting Central Pricing) only. The update keeps this state: every other row of `DIM_DOMAIN_REGISTRY` starts as a disabled domain and is enabled in the Admin panel when the chat is to offer it, see section 4.8.
+
+When the application connects with an account other than the owner of the schema, grant that account `SELECT`, `INSERT`, `UPDATE` and `DELETE` on `DIM_BACKEND_SERVICE`, as for the other audit tables. The administration of the domains adds and deletes rows of `DIM_DOMAIN_REGISTRY`, so the account needs `INSERT` and `DELETE` on that table as well.
+
+### 4.8 Domains
+
+The domains are the rows of the table `DIM_DOMAIN_REGISTRY`. They are administered at run time in the section Domains of the Admin panel; no configuration file lists them.
+
+| Action | Rule |
+|---|---|
+| Add domain | A name of at most 255 characters that no other domain has. The identifier is assigned by the database. A new domain is enabled unless the check box "Enabled" is cleared. |
+| Edit | Changes the name and the state |
+| Disable | Possible for every domain. The chat no longer offers the domain and a question to it is refused with a message. The prompt versions, the backend services and the events of the domain are kept, and the domain stays visible in the Admin panel and in the GPM view. |
+| Enable | The chat offers the domain again |
+| Delete | Possible only for a domain that has neither prompt versions nor prompts from users. The backend services registered for the domain are removed with it. A domain with prompts can only be disabled. |
+
+The table of the section shows for every domain the state, the active prompt version, the time of the last prompt of a user and the backend services.
+
+A new domain answers questions once a backend service is registered for it, see section 4.3. A domain with a SQL data service also needs a prompt version, added in the section Prompts; without one, the prompt built into the application is sent to AI Lab.
+
+Requirements for the Oracle schema:
+
+- `DOMAIN_ID` of `DIM_DOMAIN_REGISTRY` is an identity column, and its next value is higher than every identifier in the table. "Add domain" relies on it and stores no identifier of its own.
+- The domain named by `api.fund-accounting.domainId` has a configuration and can therefore not be deleted.
+
+The names shown in the chat are the values of `DOMAIN_DISPLAY_NAME`. Earlier versions showed fixed names for the domains 2 and 3; check the stored names after the first deployment of this version and correct them with "Edit" where needed.
+
+The same operations are available through the API, see the [API reference](API.md), section 10.
 
 ## 5. Run on a workstation
 
@@ -257,14 +289,14 @@ The script `backend/src/main/resources/db/sample-data.sql` fills the embedded da
 
 | Data | Content |
 |---|---|
-| Domains | Foreign Exchange and Fund Accounting Central Pricing, each with an active prompt version. Foreign Exchange has a second version that is not active. |
+| Domains | Foreign Exchange and Fund Accounting Central Pricing, each with an active prompt version. Foreign Exchange has a second version that is not active. Securities Lending is a disabled domain without prompts and without services; it can be enabled, renamed or deleted in the section Domains of the Admin panel. |
 | Users | The user of the profile `local` and three further users |
 | Conversations | 40 conversations with 47 questions from the last 13 days. 15 conversations in both domains belong to the user of the profile `local` and appear in the history of the Chat view. |
 | Outcomes | Result tables, questions rejected by the model, a database error, questions without a prepared query, and questions that failed because the data services, AI Lab or IDF did not respond. Every answered or failed event names the backend service that was asked last. |
 | Backend services | `KDB service` and `KDB service standby` (SQL data services of Foreign Exchange, ports 8082 and 8083) and `IDF service` (IDF service of Fund Accounting Central Pricing, port 8089), all on `localhost` with the health path `/actuator/health` |
 | Reference data | The role mapping of the two domains and the reasons for negative feedback |
 
-All dates of the script are relative to the moment of the start, so the history is recent at every start. The active prompt versions carry no text of their own, so a question that reaches AI Lab is sent with the prompt built into the application. Everything that is entered while the application server runs, including services registered, changed or removed in the Admin panel, is kept until it stops; the next start begins again with the sample data.
+All dates of the script are relative to the moment of the start, so the history is recent at every start. The active prompt versions carry no text of their own, so a question that reaches AI Lab is sent with the prompt built into the application. Everything that is entered while the application server runs, including services and domains added, changed or removed in the Admin panel, is kept until it stops; the next start begins again with the sample data.
 
 ### 5.3 Services that are not running
 
@@ -307,7 +339,7 @@ The user interface is then available at `http://localhost:4200`.
 
 | Check | Address | Expected result |
 |---|---|---|
-| User interface | `http://localhost:8080/` | The Chat view with the two domains of the user and, in the profile `local`, the sample conversations in the history |
+| User interface | `http://localhost:8080/` | The Chat view with the two enabled domains and, in the profile `local`, the sample conversations in the history |
 | Session | `http://localhost:8080/api/access` | The LAN ID of the user and the areas the user may open |
 | API description | `http://localhost:8080/swagger-ui.html` | Swagger UI with the groups "Admin panel" and "GPM view" |
 | Services | The section Services of the Admin tab | One row per registered backend service and one row each for AI Lab, the audit database and the dictionary of sensitive terms. The audit database is up and running; a service that is not running is shown as not responding. |
@@ -381,10 +413,11 @@ The application server keeps the domain context of signed-in users in memory, se
 1. The rollout completes and the pod reports ready.
 2. The log contains `[DB-DIAG]` lines that report every audit table as reachable, including `DIM_BACKEND_SERVICE`.
 3. The user interface opens and shows the domains of the signed-in user.
-4. The section Services of the Admin panel lists the backend services of the environment. After the first deployment of this version, register them as described in section 4.3.
-5. A question in the Chat view returns a result table.
-6. The event of that question appears in the GPM view. Its details show all steps as successful, name the service that answered, and the trace identifier of the data service equals the request identifier of the event.
-7. The section Services of the Admin panel shows every service, the audit database and the dictionary of sensitive terms as up and running, and the GPM view shows no notice about a service.
+4. The section Domains of the Admin panel lists the domains of the environment with the expected names. Foreign Exchange and Fund Accounting Central Pricing are enabled; enable every other domain that the chat is to offer, see section 4.8.
+5. The section Services of the Admin panel lists the backend services of the environment. After the first deployment of this version, register them as described in section 4.3.
+6. A question in the Chat view returns a result table.
+7. The event of that question appears in the GPM view. Its details show all steps as successful, name the service that answered, and the trace identifier of the data service equals the request identifier of the event.
+8. The section Services of the Admin panel shows every service, the audit database and the dictionary of sensitive terms as up and running, and the GPM view shows no notice about a service.
 
 ## 8. Operation
 
@@ -418,6 +451,7 @@ A check is made when the status is requested, and its result is reused for `api.
 | `[SERVICE-STATUS]` | A service changed between responding and not responding in the status check of section 8.1. One entry per change. |
 | `DLP dictionary ...` | Loading of the dictionary of sensitive terms after the start: one warning when no IDF service responds or none is registered, one entry when the dictionary is loaded |
 | `[SERVICE-REGISTRY]` | A backend service was registered, changed or removed, with its type, domain and REST endpoint address. The LAN ID of the administrator is stored with the registration in `DIM_BACKEND_SERVICE`. |
+| `[DOMAINS]` | A domain was added, changed, disabled, enabled or deleted. A deletion names the backend services that were removed with the domain. |
 | `liquibase` | Change sets applied at start-up when the changelog is switched on, section 4.7 |
 | `... for Event ID: <id>` | Progress and failures of one request. The event ID is the key of the event in the GPM view. |
 
@@ -460,6 +494,11 @@ An export to CSV or Excel contains all rows of a result.
 | A question is answered with `<service> is not responding` | No service of the domain could be reached, answered in time or answered with a status other than HTTP 502, 503 or 504 | Open the section Services of the Admin panel for the reason and the time of the last response, then check the service and its addresses there, section 4.3 |
 | A question is answered with `No backend service is registered for this domain` | No service is registered for the domain of the question, for example right after the first deployment of this version | Register the service in the Admin panel, section 4.3 |
 | Every question fails and the log shows `ORA-00904` for `BACKEND_SERVICE_NAME`, or `[DB-DIAG]` reports `DIM_BACKEND_SERVICE` as missing | The database changelog has not been applied to the schema, or the account has no grant on the new table | Apply the changelog and grant the table, section 4.7 |
+| The user information or the section Domains fails and the log shows `ORA-00904` for `DISABLED_TIMESTAMP` | The database changelog has not been applied completely | Apply the changelog, section 4.7 |
+| A domain is missing in the Chat view | The domain is disabled, or it has no row in `DIM_DOMAIN_REGISTRY` | Enable or add the domain in the section Domains of the Admin panel, section 4.8, then reload the page |
+| A question is answered with `This domain is disabled and takes no questions` | The domain was disabled after the page was loaded | Reload the page and choose another domain, or enable the domain, section 4.8 |
+| "Add domain" fails with a database error | `DOMAIN_ID` is not an identity column, its next value is already in use, or the account has no `INSERT` on `DIM_DOMAIN_REGISTRY` | Correct the column or the grant, sections 4.7 and 4.8 |
+| Deleting a domain is answered with HTTP 409 | The domain has prompt versions or prompts from users | Disable the domain instead |
 | Adding or changing a service is answered with HTTP 409 | Another service already has the name | Choose another name |
 | Adding or changing a service is answered with HTTP 400 | An address or the port does not follow the rules of section 4.3 | Correct the field named in the message |
 | Start-up fails with `OIS auditPassword password is not initialized` | The password of the audit database account could not be read from the BBH password store | Check the entry `ois.entries.auditPassword` of the profile |

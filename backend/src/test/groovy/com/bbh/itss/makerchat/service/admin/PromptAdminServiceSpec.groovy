@@ -15,11 +15,7 @@ class PromptAdminServiceSpec extends Specification {
     def domainRepository = Mock(DomainRegistryRepository)
     def eventRepository = Mock(EventRepository)
     def accessService = Mock(AccessService) { currentLanId() >> "ADMIN1" }
-    def registry = Stub(BackendServiceRegistry) {
-        labelFor(2L) >> "KDB service, KDB service standby"
-        labelFor(_) >> null
-    }
-    def service = new PromptAdminService(configRepository, domainRepository, eventRepository, registry, accessService)
+    def service = new PromptAdminService(configRepository, domainRepository, eventRepository, accessService)
 
     def domain = new DomainRegistry(domainId: 2L, domainDisplayName: "Foreign Exchange", activeConfigVersion: 1L)
     def v1 = new Config(listId: 10L, domainId: 2L, configVersion: 1L, systemPromptTemplate: "one", rdfFile: "rdf")
@@ -32,19 +28,6 @@ class PromptAdminServiceSpec extends Specification {
         eventRepository.existsByChatGroupDomainIdAndActiveConfigVersion(2L, _) >> { Long domainId, Long version ->
             versionsEventsReferTo.contains(version)
         }
-    }
-
-    def "domains - lists the active version and the registered services of every domain"() {
-        given:
-        domainRepository.findAll() >> [domain, new DomainRegistry(domainId: 3L, domainDisplayName: "FA")]
-
-        when:
-        def result = service.domains()
-
-        then:
-        result*.name() == ["Foreign Exchange", "FA"]
-        result*.activeVersion() == [1L, null]
-        result*.backend() == ["KDB service, KDB service standby", null]
     }
 
     def "versions - marks exactly the version the domain points at as active"() {

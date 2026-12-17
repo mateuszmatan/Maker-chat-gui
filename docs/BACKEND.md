@@ -5,7 +5,7 @@
 | **Document** | Backend guide |
 | **Application** | `maker-chat-gui` (AIden), module `backend` |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 16 December 2026 |
+| **Last updated** | 17 December 2026 |
 
 ## 1. Scope
 
@@ -17,8 +17,8 @@ The application server is a Spring Boot application packaged as an executable WA
 
 - serves the Angular application and the REST API under `/api`,
 - runs the chat flow: it registers every question, obtains SQL from AI Lab, checks the SQL, has a backend service of the domain execute it and returns the result,
-- owns the audit database with the event log, the prompt versions and the registry of backend services,
-- provides the Admin panel and the GPM view with their data: prompt administration, metrics, registration of backend services, event list and event details,
+- owns the audit database with the event log, the domains, the prompt versions and the registry of backend services,
+- provides the Admin panel and the GPM view with their data: prompt administration, metrics, registration of backend services, administration of the domains, event list and event details,
 - reports the status of the services it calls and of the audit database.
 
 The data services stay thin. They execute SQL and report their own duration; they hold no prompts, no users and no audit data. They are registered in the Admin panel, not in the configuration of the application server, see section 5.
@@ -42,7 +42,7 @@ All production code is in the package `com.bbh.itss.makerchat` under `backend/sr
 | `entity` | JPA entities of the audit database. `entity.service` holds the registered backend service (`BackendService`), its type (`BackendServiceType`) and the rules for its addresses (`ServiceAddress`). |
 | `repository` | Spring Data repositories |
 | `service` | Chat flow (`ChatRequestService`), audit (`ChatAuditService`), history, export, feedback, users and domains |
-| `service.admin` | Permissions (`AccessService`), prompt versions (`PromptAdminService`), registry of backend services (`BackendServiceRegistry`), event list, metrics and event details (`EventLogService`, `EventPath`), status of the services (`ServiceStatusService`) |
+| `service.admin` | Permissions (`AccessService`), prompt versions (`PromptAdminService`), registry of backend services (`BackendServiceRegistry`), domains (`DomainAdminService`), event list, metrics and event details (`EventLogService`, `EventPath`), status of the services (`ServiceStatusService`) |
 | `service.api` | Clients of AI Lab (`ai_lab`), of the data services (`kdb`) and of IDF (`idf`) |
 | `service.cron` | Loading and scheduled refresh of the dictionary of sensitive terms (`RefreshDLPSecureDataJob`) |
 | `service.exception` | Exceptions of the chat flow |
@@ -61,6 +61,7 @@ The path of a question through all components, with the time of every step, is d
 | Step | Class | What it does |
 |---|---|---|
 | Register the event | `ChatAuditService` | Creates the row in `FCT_EVENT_LOG` with a request identifier and the request timestamp. A first question opens a chat group; a follow-up question is added to its group. |
+| Check the domain | `ChatRequestService` | A disabled domain takes no questions. The event is closed with the message of section 4.1; neither AI Lab nor a backend service is called. See section 8.1. |
 | Select the route | `ChatRequestService`, `BackendServiceRegistry` | A domain with a registered SQL data service takes the AI Lab route. A domain with registered IDF services only is answered from prepared queries through IDF. A domain without a registered service receives the message that no backend service is registered, see section 5. |
 | Select the prompt | `ChatRequestService`, `PromptAdminService.promptText` | The number of the active prompt version of the domain is read once and stored with the event before the question is sent. The text of that version goes to AI Lab. If no text is stored for it, the prompt built into `AIService` is used. |
 | Generate SQL | `AIService`, `AIApiService` | One call to AI Lab with the question and the system prompt. Failures are classified, see section 4.2. |
@@ -86,6 +87,7 @@ A request that reaches the chat flow is answered with HTTP 200. The field `messa
 | A data service or its database reports an error | `Error occurred during execution in KDB: <reason>`, together with the SQL |
 | No IDF service of the domain responds | `<name> is not responding (<reason>).` for every IDF service of the domain |
 | No backend service is registered for the domain | `No backend service is registered for this domain. An administrator can add one in the Admin panel under Services.` |
+| The domain is disabled | `This domain is disabled and takes no questions. Start a new chat in another domain.` |
 | No prepared query for the question | `Sorry, I don’t have any information on that topic right now.` |
 | The request cannot be prepared | `Sorry, it looks like something went wrong during answer generation. (reference: Event ID <id>)` |
 
@@ -127,7 +129,7 @@ The backend services answer the questions of the domains. They are registered at
 | `forDomain(domainId, type)` | The services of one type for a domain, in the order in which they were registered, see section 5.4 |
 | `ofType(type)` | All services of one type, for the dictionary of sensitive terms |
 | `all` | All services, for the status of section 14.2 |
-| `labelFor(domainId)` | The names of the services of a domain, for the Admin panel and for events recorded before the registry |
+| `labelFor(domainId, type)` | The names of the services of one type of a domain, for events recorded before the registry |
 
 Every change is read with the next question. There is no cache, so a change needs no restart.
 
@@ -217,7 +219,7 @@ The application server reads and writes the following tables. It does not create
 | `DIM_BACKEND_SERVICE` | `BackendService` | One row per registered backend service: name, type, domain, REST endpoint address, health endpoint address, port, and who registered and last changed it, with the times |
 | `DIM_CHAT_GROUP` | `ChatGroup` | One row per conversation: user, domain, name |
 | `DIM_CONFIGURATION_LIST` | `Config` | Prompt versions: domain, version number, system prompt, and the files of the configuration |
-| `DIM_DOMAIN_REGISTRY` | `DomainRegistry` | Domains with their display name and the number of the active version |
+| `DIM_DOMAIN_REGISTRY` | `DomainRegistry` | Domains with their display name, the number of the active version and the time at which the domain was disabled (`DISABLED_TIMESTAMP`, empty for an enabled domain) |
 | `DIM_USER_PROFILE` | `UserProfile` | One row per user who has signed in: LAN ID and name |
 | `DIM_ROLE_PERMISSION_CONFIG_LOOKUP` | `UserRoleConfig` | Mapping of AdminLite roles to configurations. The application server reads it when it resolves the domains of a user and never writes it. |
 | `DIM_USER_DOMAIN_HIST` | `UserDomain` | Domains resolved for a user at sign-on |
@@ -227,7 +229,7 @@ The application server reads and writes the following tables. It does not create
 
 The timestamps of an event are `REQUEST_TIMESTAMP`, `REQUEST_TO_LLM_TIMESTAMP`, `RESPONSE_FROM_LLM_TIMESTAMP`, `SQL_EXECUTION_TIMESTAMP`, `SQL_RESPONSE_TIMESTAMP` and `RESPONSE_TIMESTAMP`. The spans between them are explained in [Architecture and request flow](ARCHITECTURE.md), section "Timing".
 
-The service registry added the table `DIM_BACKEND_SERVICE` and the column `FCT_EVENT_LOG.BACKEND_SERVICE_NAME`. The other functions of the Admin panel and of the GPM view use the existing tables.
+The service registry added the table `DIM_BACKEND_SERVICE` and the column `FCT_EVENT_LOG.BACKEND_SERVICE_NAME`. The administration of the domains added the column `DIM_DOMAIN_REGISTRY.DISABLED_TIMESTAMP`. The other functions of the Admin panel and of the GPM view use the existing tables.
 
 ### 7.1 Database changelog
 
@@ -237,10 +239,31 @@ The schema is described by the Liquibase changelog `db/changelog/db.changelog-ma
 |---|---|---|
 | `001-audit-schema-of-the-embedded-database.yaml` | The eleven tables that existed before the registry, as they are in the Oracle schema | H2 only (`dbms: h2`), so that the embedded database has the same tables |
 | `002-backend-service-registry.yaml` | `DIM_BACKEND_SERVICE` with the primary key, the unique name and an index on the domain; the column `BACKEND_SERVICE_NAME` of `FCT_EVENT_LOG` | Every database |
+| `003-domain-administration.yaml` | The column `DISABLED_TIMESTAMP` of `DIM_DOMAIN_REGISTRY`; one update that disables every domain other than Foreign Exchange (2) and Fund Accounting Central Pricing (3), the two domains the chat offered before the domains were administered | Every database |
 
 A further change of the schema is added as a new file with new change sets; an applied change set is never edited. The changelog is applied at start-up in two cases only. For the embedded database, `EmbeddedAuditDatabaseConfig` applies it whatever the settings, so the profile `local` always has its tables. For any other database, Liquibase runs only when `spring.liquibase.enabled` is set to `true`, which is `false` in `application.yaml` and is set by the tests that use the configuration of Spring Boot. In the environments the changelog is applied by an account that may change the schema, as described in the [installation and deployment guide](SETUP.md), section 4.7. With the embedded database, Hibernate validates the entities against the tables that Liquibase created (`hibernate.hbm2ddl.auto=validate`), so a difference between the entities and the changelog stops the start.
 
-## 8. Prompt versions
+## 8. Domains and prompt versions
+
+### 8.1 Domains
+
+The domains are the rows of `DIM_DOMAIN_REGISTRY`. `DomainAdminService` administers them for the section Domains of the Admin panel, and `DomainService` reads the enabled ones for the chat.
+
+| Rule | Implementation |
+|---|---|
+| A domain is added at run time | `add` stores the display name and records the LAN ID of the administrator and the time. The identifier is assigned by the identity column `DOMAIN_ID`. The domain is enabled unless the request says otherwise. |
+| Names are unique | `add` and `edit` remove leading and trailing spaces and answer HTTP 409 when another domain has the same name, compared without regard to case. |
+| Every domain can be disabled | `edit` sets `DISABLED_TIMESTAMP`; enabling clears it. A domain is enabled while the column is empty. The prompt versions, the backend services and the events of a disabled domain are kept. |
+| A disabled domain is not visible in the chat | `DomainService` returns only the enabled domains, so the chat does not offer a disabled one. `ChatRequestService` refuses a question that still reaches a disabled domain, for example from a browser that loaded the list earlier, and records the event with the message of section 4.1. |
+| A domain with prompts cannot be deleted | `delete` answers HTTP 409 when the domain has a prompt version in `DIM_CONFIGURATION_LIST` or an event in `FCT_EVENT_LOG`. Such a domain can only be disabled. The list marks the other domains with `deletable`. |
+| A deleted domain takes its services with it | `delete` removes the backend services registered for the domain together with the domain. |
+| The list shows the use of a domain | `list` returns every domain with its state, the number of its prompt versions, the number of prompts from users and the time of the last one, and the names of its backend services. It reads the events, the versions and the services with one grouped query each, whatever the number of domains. |
+
+A change takes effect with the next request; there is no cache. The Angular application reads the domains of the chat when the page is loaded, so a user sees a new or disabled domain after loading the page again.
+
+Conversations of a disabled domain remain in the history of the user and in the GPM view. The chat does not open such a conversation while the domain is disabled.
+
+### 8.2 Prompt versions
 
 `PromptAdminService` implements the rules for the prompts of a domain.
 
@@ -262,14 +285,14 @@ An event refers to a prompt version by the domain of its chat group and the vers
 
 - **Event list.** One native query with the filters LAN ID, text of the prompt, period and "failed only", with sorting and paging in the database. Without a period it covers the last 30 days.
 - **Failed.** An event counts as failed when its final answer is not a data table, that is when the stored answer is missing or is a message. The event list returns the first 200 characters of that message as `failure`, so the GPM view shows the reason without opening the event.
-- **Event details.** `EventPath` derives the communication path of one event from its row: every message between the business user, the browser, the application server, AI Lab, the backend service and the database, with its result, its time where one was measured and the details that explain a failure. The backend service is named by `BACKEND_SERVICE_NAME` of the event; for events recorded before the registry, by the names of the data services of the domain or as `IDF`. A question in a domain without a registered service ends at the step "Registers the event and looks for a backend service of the domain". The stages of the pipeline are sums over the steps of the path. A result table is cut to its first 50 rows.
+- **Event details.** `EventPath` derives the communication path of one event from its row: every message between the business user, the browser, the application server, AI Lab, the backend service and the database, with its result, its time where one was measured and the details that explain a failure. The backend service is named by `BACKEND_SERVICE_NAME` of the event; for events recorded before the registry, by the names of the data services of the domain or as `IDF`. A question in a domain without a registered service ends at the step "Registers the event and looks for a backend service of the domain", and a question in a disabled domain at the step "Registers the event and finds the domain disabled". The stages of the pipeline are sums over the steps of the path. A result table is cut to its first 50 rows.
 - **Metrics.** Prompts, failures, failure percentage and the 95th percentile of the total time, in total, per day, per user and per domain, and the 95th percentile of the AI Lab round trip and of the data service round trip. The 95th percentile is the value at the position `ceil(0.95 × n)` of the sorted times. One request evaluates at most the 100,000 most recent events of the period.
 
 ## 10. Other components
 
 | Component | Description |
 |---|---|
-| Domains of a user | `DomainService` returns the domains Foreign Exchange and Fund Accounting Central Pricing. The lookup of the user's roles in AdminLite is prepared and not yet connected: a fixed set of roles is used for every user, and a fixed list of users is limited to the Foreign Exchange domain. |
+| Domains of a user | `DomainService` returns the enabled domains of `DIM_DOMAIN_REGISTRY` with the names stored there, see section 8.1. The lookup of the user's roles in AdminLite is prepared and not yet connected: a fixed set of roles is used for every user, and a fixed list of users is limited to the Foreign Exchange domain. |
 | Domain context | `UserDomainContextService` keeps the domains resolved for a user in memory. The context is filled when the Angular application reads `/api/user/info` and is lost when the application server stops. A question from a user without a context ends with the general error message. With more than one instance, a question could reach an instance that does not hold the context of the user; the Deployment runs one replica. |
 | Chat history | `ChatHistoryService` returns the conversations of the signed-in user and the events of one conversation. |
 | Export | `ExportService` writes all rows of a stored result as CSV or as an Excel workbook. Text that represents a number or a date becomes a numeric or date cell in Excel. |

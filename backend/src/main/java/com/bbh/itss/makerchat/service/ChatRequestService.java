@@ -1,5 +1,6 @@
 package com.bbh.itss.makerchat.service;
 
+import static com.bbh.itss.makerchat.dto.results.ChatResultCode.DOMAIN_DISABLED;
 import static com.bbh.itss.makerchat.dto.results.ChatResultCode.ERROR;
 import static com.bbh.itss.makerchat.dto.results.ChatResultCode.INVALID_QUERY;
 import static com.bbh.itss.makerchat.dto.results.ChatResultCode.NO_BACKEND_SERVICE;
@@ -79,6 +80,10 @@ public class ChatRequestService {
         Long domainId = request.domainId();
 
         try {
+            if (isDisabled(domainId)) {
+                log.warn("Domain {} is disabled, Event ID: {}", domainId, event.getEventId());
+                return refused(event, DOMAIN_DISABLED);
+            }
             List<BackendService> sqlServices = registry.forDomain(domainId, BackendServiceType.SQL);
             if (!sqlServices.isEmpty()) {
                 try {
@@ -96,8 +101,7 @@ public class ChatRequestService {
                 }
             }
             log.warn("No backend service is registered for domain {}, Event ID: {}", domainId, event.getEventId());
-            chatAuditService.recordChatAuditResult(event.getEventId(), NO_BACKEND_SERVICE.getResult());
-            return new ChatResponse(null, NO_BACKEND_SERVICE.getResult(), event.getChatGroup().getGroupId(), event.getEventId(), null, null);
+            return refused(event, NO_BACKEND_SERVICE);
         } catch (ServiceUnavailableException e) {
             log.error("Service unavailable error:", e);
             splunkLogger.it(SplunkEntry.take(new LogData().setMessage(String.format("Service unavailable error: %s", e))));
@@ -112,6 +116,16 @@ public class ChatRequestService {
             return new ChatResponse(null, userMessage,
                     event.getChatGroup().getGroupId(), event.getEventId(), null, null);
         }
+    }
+
+    private boolean isDisabled(Long domainId) {
+        return Optional.ofNullable(domainId).map(domainRegistryRepository::findByDomainId)
+                .filter(domain -> !domain.isEnabled()).isPresent();
+    }
+
+    private ChatResponse refused(Event event, ChatResultCode code) {
+        chatAuditService.recordChatAuditResult(event.getEventId(), code.getResult());
+        return new ChatResponse(null, code.getResult(), event.getChatGroup().getGroupId(), event.getEventId(), null, null);
     }
 
     private ChatResponse handlePreparedQueryRequest(String question, Event event, List<BackendService> services) {

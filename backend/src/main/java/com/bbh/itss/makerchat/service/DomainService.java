@@ -1,6 +1,5 @@
 package com.bbh.itss.makerchat.service;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -14,6 +13,7 @@ import com.bbh.itss.makerchat.dto.Domain;
 import com.bbh.itss.makerchat.entity.user.UserProfile;
 import com.bbh.itss.makerchat.entity.user.UserRoleConfig;
 import com.bbh.itss.makerchat.entity.user.domain.UserDomain;
+import com.bbh.itss.makerchat.repository.DomainRegistryRepository;
 import com.bbh.itss.makerchat.repository.RoleConfigRepository;
 import com.bbh.itss.makerchat.repository.UserDomainRepository;
 
@@ -28,10 +28,13 @@ public class DomainService {
             "A052397"
     );
 
+    private static final Long FX_DOMAIN_ID = 2L;
+
     private final UserService userService;
     private final UserDomainContextService userDomainContextService;
     private final UserDomainRepository userDomainRepository;
     private final RoleConfigRepository roleConfigRepository;
+    private final DomainRegistryRepository domainRegistryRepository;
 
     @Transactional
     public List<Domain> getAllUserDomains() {
@@ -52,16 +55,14 @@ public class DomainService {
                 savedUserDomain.getMapId(), savedUserDomain.getDomainId());
 
         userDomainContextService.setContext(userLanId, savedUserDomain.getMapId(), savedUserDomain.getDomainId());
-        Domain fx = new Domain(2L, "Foreign Exchange");
-        Domain fa = new Domain(3L, "Fund Accounting Central Pricing");
-
-        List<Domain> domains;
-        if (isFxOnlyUser(userLanId)) {
+        boolean fxOnly = isFxOnlyUser(userLanId);
+        if (fxOnly) {
             log.info("User {} is restricted to the FX domain only", userLanId);
-            domains = List.of(fx);
-        } else {
-            domains = Arrays.asList(fx, fa);
         }
+        List<Domain> domains = domainRegistryRepository.findByDisabledTimestampIsNullOrderByDomainIdAsc().stream()
+                .filter(domain -> !fxOnly || FX_DOMAIN_ID.equals(domain.getDomainId()))
+                .map(domain -> new Domain(domain.getDomainId(), domain.getDomainDisplayName()))
+                .toList();
 
         log.info("User domain retrieval completed successfully. User ID: {}, lanID: {}", userId, userLanId);
         return domains;

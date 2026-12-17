@@ -4,6 +4,7 @@ import com.bbh.itss.makerchat.controller.admin.AdminController
 import com.bbh.itss.makerchat.controller.admin.GpmController
 import com.bbh.itss.makerchat.service.admin.AccessService
 import com.bbh.itss.makerchat.service.admin.BackendServiceRegistry
+import com.bbh.itss.makerchat.service.admin.DomainAdminService
 import com.bbh.itss.makerchat.service.admin.EventLogService
 import com.bbh.itss.makerchat.service.admin.PromptAdminService
 import com.bbh.itss.makerchat.service.admin.ServiceStatusService
@@ -28,7 +29,8 @@ class AdminApiExceptionHandlerSpec extends Specification {
     def events = Mock(EventLogService)
     def services = Mock(ServiceStatusService)
     MockMvc mvc = MockMvcBuilders
-            .standaloneSetup(new AdminController(prompts, events, services, Mock(BackendServiceRegistry)), new GpmController(events, Mock(AccessService), services))
+            .standaloneSetup(new AdminController(prompts, events, services, Mock(BackendServiceRegistry), Mock(DomainAdminService)),
+                    new GpmController(events, Mock(AccessService), services))
             .setControllerAdvice(new AdminApiExceptionHandler())
             .build()
 

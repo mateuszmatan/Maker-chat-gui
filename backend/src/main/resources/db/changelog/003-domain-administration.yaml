@@ -1,0 +1,22 @@
+databaseChangeLog:
+  - changeSet:
+      id: add-dim-domain-registry-disabled-timestamp
+      author: aiden
+      changes:
+        - addColumn:
+            tableName: DIM_DOMAIN_REGISTRY
+            columns:
+              - column:
+                  name: DISABLED_TIMESTAMP
+                  type: TIMESTAMP
+  - changeSet:
+      id: disable-the-domains-the-chat-did-not-offer
+      author: aiden
+      changes:
+        - update:
+            tableName: DIM_DOMAIN_REGISTRY
+            columns:
+              - column:
+                  name: DISABLED_TIMESTAMP
+                  valueComputed: CURRENT_TIMESTAMP
+            where: DOMAIN_ID NOT IN (2, 3)

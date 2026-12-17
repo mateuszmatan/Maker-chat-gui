@@ -5,7 +5,7 @@
 | **Document** | Testing guide |
 | **Application** | `maker-chat-gui` (AIden) |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 16 December 2026 |
+| **Last updated** | 17 December 2026 |
 
 ## 1. Scope
 
@@ -15,12 +15,13 @@ This guide describes the automated tests of AIden: what each level of testing co
 
 | Level | Specifications | Tests | What it establishes |
 |---|---|---|---|
-| Unit | `config`, `controller`, `entity`, `mapper`, `repository`, `service`, `utils`, `validator` | 405 | The behaviour of one class with its collaborators replaced by Spock mocks: the chat flow with every outcome and the order in which several services of a domain are asked, the classification of AI Lab failures, the clients of the data services and of IDF, the registry of backend services with the rules for names, ports and addresses, the messages for a service that does not respond, the status check of the services, the loading of the dictionary of sensitive terms in the background, the SQL checks, export, feedback, permissions, prompt versions, event list, metrics and the model of the communication path. Repository specifications run against H2. `config/db/EmbeddedAuditDatabaseSpec` builds the embedded database of the profile `local` with the Liquibase changelog and reads its sample data through the repositories and the event list. `config/db/LiquibaseChangelogSpec` generates the statements of the changelog for Oracle without a database and checks that only the registry table and the new column are created there, and applies the changelog twice to an empty H2 database; an external database receives neither the changelog nor the sample data while Liquibase is switched off. |
-| Smoke | `smoke/ApplicationSmokeSpec` | 16 | The assembled application answers over HTTP: a question from the request to the result table, history, export, feedback, the GPM list and the path of an event, a new prompt version that is used by the next question, metrics, the status of the services, the access rules, the log level of the session validation, the OpenAPI document with the complete list of the Admin panel paths, and the page routes |
-| Regression | `regression/ApiContractRegressionSpec` | 15 | The contract other components depend on: the names of all JSON fields of the API, the form of dates and status values, the request sent to AI Lab, the request sent to a data service, the problem documents |
+| Unit | `config`, `controller`, `entity`, `mapper`, `repository`, `service`, `utils`, `validator` | 428 | The behaviour of one class with its collaborators replaced by Spock mocks: the chat flow with every outcome and the order in which several services of a domain are asked, the classification of AI Lab failures, the clients of the data services and of IDF, the registry of backend services with the rules for names, ports and addresses, the administration of the domains with the conditions for a deletion, the domains offered in the chat, the messages for a service that does not respond, the status check of the services, the loading of the dictionary of sensitive terms in the background, the SQL checks, export, feedback, permissions, prompt versions, event list, metrics and the model of the communication path. Repository specifications run against H2. `config/db/EmbeddedAuditDatabaseSpec` builds the embedded database of the profile `local` with the Liquibase changelog and reads its sample data through the repositories and the event list. `config/db/LiquibaseChangelogSpec` generates the statements of the changelog for Oracle without a database and checks that only the registry table and the new columns are created there, applies the changelog twice to an empty H2 database, and applies the change set that disables the domains the chat did not offer to a table with existing domains; an external database receives neither the changelog nor the sample data while Liquibase is switched off. |
+| Smoke | `smoke/ApplicationSmokeSpec` | 17 | The assembled application answers over HTTP: a question from the request to the result table, history, export, feedback, the GPM list and the path of an event, a new prompt version that is used by the next question, metrics, the status of the services, a domain that is added, disabled and deleted, the access rules, the log level of the session validation, the OpenAPI document with the complete list of the Admin panel paths, and the page routes |
+| Regression | `regression/ApiContractRegressionSpec` | 17 | The contract other components depend on: the names of all JSON fields of the API, the form of dates and status values, the request sent to AI Lab, the request sent to a data service, the problem documents |
 | Regression | `regression/ChatFlowRegressionSpec` | 11 | Every way a request can end, with the message to the user, the calls that were and were not made, the status of every stage and step, and times that add up to the total time of the event; the profile a user receives at the first sign-on |
 | Regression | `regression/AdministrationRegressionSpec` | 23 | The rules of the Admin panel and of the GPM view: exactly one active prompt version, version numbering, protection of the active version and of every version that a request has used, access to the Admin panel and to the GPM view by the permissions of the session alone, the filters, sorting and paging of the event list, the period of the metrics |
 | Regression | `regression/BackendServiceRegistryRegressionSpec` | 17 | Registration of backend services in the running application: the list with domains and called addresses, an added service that takes over when the first service of its domain does not respond, the reason of every service in the answer and in the GPM view, a changed address and port, a removed service, a domain without services, the name of the answering service kept with the event, the refusal of invalid entries with 400, 404 or 409, and the access rules |
+| Regression | `regression/DomainAdministrationRegressionSpec` | 15 | Administration of the domains in the running application: the list with the state, the prompt versions, the prompts of users, the last prompt and the services of every domain; an added domain that the chat offers and that answers once a service is registered; a disabled domain that the chat no longer offers and that refuses a question with a message shown in the GPM view, and that is offered again when enabled; a changed name; the deletion of a domain together with its services; the refusal to delete a domain with prompt versions or with prompts from users; the refusal of invalid entries with 400, 404 or 409; and the access rules |
 | Regression | `regression/PromptVersionInUseRegressionSpec` | 1 | A prompt version is protected from the moment its first request is sent: a change is refused while that request is still waiting for the answer of AI Lab |
 | Regression | `regression/ServiceAvailabilityRegressionSpec` | 10 | The status of the services while they respond, when one stops responding and when it recovers, with the time of the last response; the message a user receives when AI Lab, the data service or IDF does not respond, and the same message in the event list and in the event details of the GPM view; every view is served while no service responds |
 | Regression | `regression/StartWithoutServicesRegressionSpec` | 1 | The application starts while none of the services answers, serves its views and reports every missing service in the status |
@@ -67,14 +68,14 @@ These points are verified after a deployment, see the [installation and deployme
 
 ## 3. Frontend tests
 
-The frontend has 31 specifications with 211 tests. They run in headless Chrome with Karma.
+The frontend has 32 specifications with 231 tests. They run in headless Chrome with Karma.
 
 | Area | What it establishes |
 |---|---|
 | Page frame and routes | The tabs shown for each combination of permissions, the route guards |
 | Chat | Sending a question, showing tables, messages and SQL, the domain picker, the history of conversations, feedback, export |
 | GPM | Filters, sorting, paging, the reason shown for a failed event, the notice about services that are not responding, the dialog of an event with the stage pipeline, the communication path with its times and the details shown for a stage or a step |
-| Admin | Prompt versions, metrics, the backend services with the dialog to add and change a service, the confirmation of a removal and the messages of a refused entry, and the status of the services with its refresh every 30 seconds |
+| Admin | Prompt versions, metrics, the backend services with the dialog to add and change a service, the confirmation of a removal and the messages of a refused entry, the status of the services with its refresh every 30 seconds, and the domains with the dialog to add and change a domain, the confirmations before a domain is disabled or deleted and the deletion that is not offered for a domain with prompts |
 | Services, pipes and helpers | The requests sent to the API, the formatting of dates and durations |
 
 HTTP calls are replaced by the testing module of Angular; no application server is needed.
@@ -121,22 +122,22 @@ The task is skipped when the environment variable `CHROME_BIN` does not point to
 
 The build measures coverage with JaCoCo. The task `check` fails when fewer than 60% of the instructions of the production code are covered. Code generated by Lombok is excluded from the measurement.
 
-| Measure | Required | Measured on 16 December 2026 |
+| Measure | Required | Measured on 17 December 2026 |
 |---|---|---|
 | Instructions | 60% by `check` | 94% |
-| Lines | 60% by the DevSecOps pipeline | 92% |
+| Lines | 60% by the DevSecOps pipeline | 93% |
 | Branches | not enforced | 87% |
 
-The measured values come from a run of all 506 tests.
+The measured values come from a run of all 547 tests.
 
 ### 5.2 Frontend
 
 Karma fails the test run when the coverage of statements, branches, functions or lines falls below 80%.
 
-| Measure | Required | Measured on 16 December 2026 |
+| Measure | Required | Measured on 17 December 2026 |
 |---|---|---|
 | Statements | 80% | 98% |
-| Branches | 80% | 89% |
+| Branches | 80% | 90% |
 | Functions | 80% | 99% |
 | Lines | 80% | 99% |
 

@@ -17,7 +17,12 @@ import lombok.NoArgsConstructor;
 public final class AdminDtos {
     public record Access(String lanId, boolean admin, boolean gpm) {}
 
-    public record DomainInfo(Long id, String name, Long activeVersion, String backend) {}
+    public record DomainInfo(Long id, String name, Long activeVersion, String backend, boolean enabled, long promptVersions,
+                             long prompts, LocalDateTime lastPrompt, boolean deletable,
+                             String createdBy, LocalDateTime createdTimestamp,
+                             String updatedBy, LocalDateTime updatedTimestamp) {}
+
+    public record DomainRequest(@NotBlank @Size(max = 255) String name, Boolean enabled) {}
 
     public record PromptVersion(Long id, Long domainId, Long version, String prompt, boolean active, boolean used,
                                 String createdBy, LocalDateTime createdTimestamp,

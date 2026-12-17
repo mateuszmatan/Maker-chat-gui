@@ -41,4 +41,11 @@ public class DomainRegistry {
     @Column(name = "UPDATED_BY")
     private String updatedBy;
 
+    @Column(name = "DISABLED_TIMESTAMP")
+    private LocalDateTime disabledTimestamp;
+
+    public boolean isEnabled() {
+        return disabledTimestamp == null;
+    }
+
 }

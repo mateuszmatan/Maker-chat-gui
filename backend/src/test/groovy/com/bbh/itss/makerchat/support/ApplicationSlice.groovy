@@ -30,6 +30,7 @@ import com.bbh.itss.makerchat.service.UserService
 import com.bbh.itss.makerchat.repository.BackendServiceRepository
 import com.bbh.itss.makerchat.service.admin.AccessService
 import com.bbh.itss.makerchat.service.admin.BackendServiceRegistry
+import com.bbh.itss.makerchat.service.admin.DomainAdminService
 import com.bbh.itss.makerchat.service.admin.EventLogService
 import com.bbh.itss.makerchat.service.admin.PromptAdminService
 import com.bbh.itss.makerchat.service.admin.ServiceStatusService
@@ -66,7 +67,7 @@ import spock.mock.DetachedMockFactory
         UserService, DomainService, UserDomainContextService, ChatRequestService, ChatAuditService,
         ChatHistoryService, ChatGroupMapperImpl, ResponseFeedbackService, FeedbackIssueReasonService, ExportService,
         AIService, AIApiService, AIDomainFileService, KDBSqlService, IDFSparqlService, PromptMock,
-        AccessService, PromptAdminService, EventLogService, ServiceStatusService, BackendServiceRegistry,
+        AccessService, PromptAdminService, EventLogService, ServiceStatusService, BackendServiceRegistry, DomainAdminService,
         DlpSpringService, IDFSensitiveDataService, RefreshDLPSecureDataJob])
 class ApplicationSlice {
 

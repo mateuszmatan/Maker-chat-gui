@@ -5,7 +5,7 @@
 | **Document** | API reference |
 | **Application** | `maker-chat-gui` (AIden) |
 | **Applies to** | Version 1.0.0 |
-| **Last updated** | 16 December 2026 |
+| **Last updated** | 17 December 2026 |
 
 ## 1. Overview
 
@@ -18,7 +18,7 @@ The application server of AIden offers one REST API under `/api`. The Angular ap
 | Authentication | Session of the BBH single sign-on. Every request requires an authenticated session. |
 | Authorisation | By permission of the user, see section 2.2 |
 | Format | JSON (`application/json`), unless stated otherwise |
-| Machine-readable description | OpenAPI 3.1, see section 10 |
+| Machine-readable description | OpenAPI 3.1, see section 11 |
 
 ### 1.1 Operations
 
@@ -34,7 +34,10 @@ The application server of AIden offers one REST API under `/api`. The Angular ap
 | `GET` | `/api/export/xlsx/{eventId}` | Result of an event as Excel workbook | Every user |
 | `GET` | `/api/feedback/reasons` | Reasons for negative feedback | Every user |
 | `POST` | `/api/feedback` | Rate an answer | Every user |
-| `GET` | `/api/admin/domains` | Domains with active prompt version and backend services | Administrator |
+| `GET` | `/api/admin/domains` | Domains with their state, active prompt version, backend services and last prompt | Administrator |
+| `POST` | `/api/admin/domains` | Add a domain | Administrator |
+| `PUT` | `/api/admin/domains/{id}` | Rename, disable or enable a domain | Administrator |
+| `DELETE` | `/api/admin/domains/{id}` | Delete a domain without prompts | Administrator |
 | `GET` | `/api/admin/domains/{domainId}/prompts` | Prompt versions of a domain | Administrator |
 | `POST` | `/api/admin/domains/{domainId}/prompts` | Add a prompt as a new version | Administrator |
 | `PUT` | `/api/admin/prompts/{id}` | Edit a prompt version | Administrator |
@@ -99,7 +102,7 @@ Timestamps are local date-times in ISO 8601 notation without a zone, for example
 
 `GET /api/user/info`
 
-Returns the name of the signed-in user, as supplied by the single sign-on and in upper case, and the domains the user may ask questions about. The call also prepares the domain context of the user on the server; the Angular application makes it once at start-up, before the first question.
+Returns the name of the signed-in user, as supplied by the single sign-on and in upper case, and the domains the user may ask questions about. These are the enabled domains of the domain registry, in the order of their identifiers and with the names stored there; a disabled domain is not listed, see section 10. The call also prepares the domain context of the user on the server; the Angular application makes it once at start-up, before the first question.
 
 ```json
 {
@@ -224,6 +227,7 @@ Answer when the data service is not running:
 | A data service or its database reports an error | `Error occurred during execution in KDB: <reason>` | set |
 | No IDF service of the domain responds | `<name> is not responding (<reason>).` for every IDF service of the domain | `null` |
 | No backend service is registered for the domain | `No backend service is registered for this domain. An administrator can add one in the Admin panel under Services.` | `null` |
+| The domain is disabled | `This domain is disabled and takes no questions. Start a new chat in another domain.` | `null` |
 | No information for the question | `Sorry, I don’t have any information on that topic right now.` | `null` |
 | The request cannot be prepared | `Sorry, it looks like something went wrong during answer generation. (reference: Event ID <id>)` | `null` |
 
@@ -301,16 +305,9 @@ In the Excel workbook, text that represents a number or a date is written as a n
 
 A domain has any number of prompt versions and exactly one active version. Every request to AI Lab carries the active version of the domain of the question, and the event of the request stores the number of that version. A version that an event refers to is a used version. It keeps its text: it can be neither changed nor deleted.
 
+The domains are listed by `GET /api/admin/domains`, see section 10. The prompt versions of a disabled domain can be read and changed like those of an enabled one.
+
 ### 5.1 Types
-
-`DomainInfo`
-
-| Field | Description |
-|---|---|
-| `id` | Identifier of the domain |
-| `name` | Display name |
-| `activeVersion` | Number of the active prompt version |
-| `backend` | Names of the backend services registered for the domain, separated by commas in the order in which they are asked; `null` when the domain has none |
 
 `PromptVersion`
 
@@ -336,7 +333,6 @@ A domain has any number of prompt versions and exactly one active version. Every
 
 | Operation | Request body | Response | Notes |
 |---|---|---|---|
-| `GET /api/admin/domains` | | `DomainInfo[]` | |
 | `GET /api/admin/domains/{domainId}/prompts` | | `PromptVersion[]`, newest first | |
 | `POST /api/admin/domains/{domainId}/prompts` | `PromptRequest` | `PromptVersion` | The new version receives the next version number of the domain. A number that events refer to is never assigned again. |
 | `PUT /api/admin/prompts/{id}` | `PromptRequest` | `PromptVersion` | Replaces the text of a version that is not used. To change the text of a used version, add a new version. |
@@ -700,11 +696,84 @@ curl -X POST https://<host>/api/admin/backend-services \
 | `404 Not Found` | `Service <id> not found` | Unknown service |
 | `409 Conflict` | `A service named <name> is already registered.` | The name is taken |
 
-## 10. OpenAPI
+## 10. Admin panel: domains
+
+A domain groups the questions of one business area. It has its own prompt versions and its own backend services. The domains are stored in the audit database and administered at run time.
+
+An enabled domain is offered in the chat. A disabled domain is not offered and takes no questions: a question sent to it is answered with the message of section 4.1 and stored as an event. The prompt versions, the backend services and the events of a disabled domain are kept, and the domain remains visible in the Admin panel and in the GPM view. Every domain can be disabled and enabled again.
+
+A domain can be deleted only while it has neither prompt versions nor prompts from users. The backend services registered for it are removed with it. A domain with prompts can only be disabled.
+
+### 10.1 Types
+
+`DomainRequest`
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes, not blank, at most 255 characters | Display name, unique. Leading and trailing spaces are removed; names are compared without regard to case. |
+| `enabled` | boolean | no | `false` disables the domain, `true` enables it. Without the field a new domain is enabled and an existing domain keeps its state. |
+
+`DomainInfo`
+
+| Field | Description |
+|---|---|
+| `id` | Identifier of the domain, assigned by the database |
+| `name` | Display name |
+| `activeVersion` | Number of the active prompt version, `null` when the domain has no prompt version |
+| `backend` | Names of the backend services registered for the domain, separated by commas in the order in which they are asked; `null` when the domain has none |
+| `enabled` | `true` when the domain is offered in the chat |
+| `promptVersions` | Number of prompt versions of the domain |
+| `prompts` | Number of questions that users asked in the domain |
+| `lastPrompt` | Time of the last question in the domain, `null` when none was asked |
+| `deletable` | `true` when the domain has neither prompt versions nor prompts from users |
+| `createdBy`, `createdTimestamp` | LAN ID of the administrator who added the domain, and the time |
+| `updatedBy`, `updatedTimestamp` | LAN ID and time of the last change, `null` before the first change |
+
+### 10.2 Operations
+
+| Operation | Request body | Response | Notes |
+|---|---|---|---|
+| `GET /api/admin/domains` | | `DomainInfo[]` | Enabled and disabled domains, ordered by identifier |
+| `POST /api/admin/domains` | `DomainRequest` | `201 Created`, `DomainInfo` | An enabled domain is offered in the chat the next time the Angular application reads the user information, that is when the page is loaded. It answers questions once a backend service is registered for it. |
+| `PUT /api/admin/domains/{id}` | `DomainRequest` | `DomainInfo` | Renames the domain and, when `enabled` is given, disables or enables it |
+| `DELETE /api/admin/domains/{id}` | | empty | Allowed only while `deletable` is `true`. Removes the backend services of the domain as well. |
+
+```bash
+curl -X POST https://<host>/api/admin/domains \
+  -H 'Content-Type: application/json' -H 'X-XSRF-TOKEN: <token>' --cookie '<session cookies>' \
+  -d '{"name": "Transfer Agency", "enabled": true}'
+```
+
+```json
+{
+  "id": 5,
+  "name": "Transfer Agency",
+  "activeVersion": null,
+  "backend": null,
+  "enabled": true,
+  "promptVersions": 0,
+  "prompts": 0,
+  "lastPrompt": null,
+  "deletable": true,
+  "createdBy": "A100001",
+  "createdTimestamp": "2026-12-17T10:41:07.318402",
+  "updatedBy": null,
+  "updatedTimestamp": null
+}
+```
+
+| Status | `detail` | Meaning |
+|---|---|---|
+| `400 Bad Request` | `name must not be blank`, `name size must be between 0 and 255` | The name is missing, blank or too long |
+| `404 Not Found` | `Domain <id> not found` | Unknown domain |
+| `409 Conflict` | `A domain named <name> already exists.` | The name is taken |
+| `409 Conflict` | `Domain <name> has prompts and cannot be deleted. Disable it instead.` | Attempt to delete a domain that has prompt versions or prompts from users |
+
+## 11. OpenAPI
 
 | Address | Content |
 |---|---|
 | `/v3/api-docs` | OpenAPI 3.1 document of all operations |
 | `/swagger-ui.html` | Swagger UI |
 
-The operations of sections 5 to 9 carry a summary and are grouped as "Admin panel" and "GPM view". Both addresses can be switched off, see the [installation and deployment guide](SETUP.md), section 4.2.
+The operations of sections 5 to 10 carry a summary and are grouped as "Admin panel" and "GPM view". Both addresses can be switched off, see the [installation and deployment guide](SETUP.md), section 4.2.

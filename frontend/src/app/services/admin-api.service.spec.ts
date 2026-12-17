@@ -24,6 +24,17 @@ describe('AdminApiService', () => {
         expect(http.expectOne('/api/admin/domains/2/prompts').request.method).toBe('GET');
     });
 
+    it('adds, changes and deletes domains', () => {
+        const domain = {name: 'Securities Lending', enabled: false};
+        api.addDomain(domain).subscribe();
+        api.editDomain(4, domain).subscribe();
+        api.deleteDomain(4).subscribe();
+
+        expect(http.expectOne({method: 'POST', url: '/api/admin/domains'}).request.body).toEqual(domain);
+        expect(http.expectOne({method: 'PUT', url: '/api/admin/domains/4'}).request.body).toEqual(domain);
+        http.expectOne({method: 'DELETE', url: '/api/admin/domains/4'});
+    });
+
     it('adds, edits, activates and deletes prompt versions', () => {
         const prompt = {prompt: 'Answer with SQL', activate: true};
         api.addPrompt(2, prompt).subscribe();

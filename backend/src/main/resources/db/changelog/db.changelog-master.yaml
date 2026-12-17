@@ -3,3 +3,5 @@ databaseChangeLog:
       file: db/changelog/001-audit-schema-of-the-embedded-database.yaml
   - include:
       file: db/changelog/002-backend-service-registry.yaml
+  - include:
+      file: db/changelog/003-domain-administration.yaml

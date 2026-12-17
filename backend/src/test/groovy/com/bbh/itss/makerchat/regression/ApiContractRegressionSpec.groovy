@@ -64,7 +64,10 @@ class ApiContractRegressionSpec extends ApplicationSpecification {
 
         expect:
         getJson('/api/access') == [lanId: ADMINISTRATOR, admin: true, gpm: true]
-        getJson('/api/admin/domains')*.keySet().every { it == ['id', 'name', 'activeVersion', 'backend'] as Set }
+        getJson('/api/admin/domains')*.keySet().every {
+            it == ['id', 'name', 'activeVersion', 'backend', 'enabled', 'promptVersions', 'prompts', 'lastPrompt', 'deletable',
+                   'createdBy', 'createdTimestamp', 'updatedBy', 'updatedTimestamp'] as Set
+        }
         getJson("/api/admin/domains/${FOREIGN_EXCHANGE}/prompts")[0].keySet() ==
                 ['id', 'domainId', 'version', 'prompt', 'active', 'used', 'createdBy', 'createdTimestamp', 'updatedBy', 'updatedTimestamp'] as Set
     }
@@ -199,6 +202,8 @@ class ApiContractRegressionSpec extends ApplicationSpecification {
         'an unknown event'         | MockMvcRequestBuilders.get('/api/gpm/events/999999')    | null                         || 404    | 'Event 999999 not found'
         'an unknown domain'        | MockMvcRequestBuilders.get('/api/admin/domains/99/prompts') | null                     || 404    | 'Domain 99 not found'
         'an empty prompt'          | MockMvcRequestBuilders.post('/api/admin/domains/2/prompts') | [prompt: ' ', activate: false] || 400 | 'prompt must not be blank'
+        'a domain without a name'  | MockMvcRequestBuilders.post('/api/admin/domains')       | [name: '']                   || 400    | 'name must not be blank'
+        'a domain with prompts'    | MockMvcRequestBuilders.delete('/api/admin/domains/2')   | null                         || 409    | 'Domain Foreign Exchange has prompts and cannot be deleted. Disable it instead.'
         'an unknown prompt version' | MockMvcRequestBuilders.put('/api/admin/prompts/999999/active') | null                || 404    | 'Prompt version 999999 not found'
     }
 }

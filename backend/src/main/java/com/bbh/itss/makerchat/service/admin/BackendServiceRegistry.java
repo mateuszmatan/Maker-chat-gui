@@ -52,10 +52,6 @@ public class BackendServiceRegistry {
         return domainId == null ? List.of() : repository.findByDomainIdAndTypeOrderByServiceIdAsc(domainId, type);
     }
 
-    public String labelFor(Long domainId) {
-        return domainId == null ? null : label(repository.findByDomainIdOrderByServiceIdAsc(domainId));
-    }
-
     public String labelFor(Long domainId, BackendServiceType type) {
         return label(forDomain(domainId, type));
     }

@@ -62,7 +62,8 @@ final class EventPath {
     static List<Hop> of(Event event, boolean servedByDataService, Map<String, Object> metadata, Map<String, Object> table) {
         EventPath path = new EventPath(event, metadata, table, EventLogService.isDataTable(event.getResponseMessage()));
         path.question();
-        if (servedByDataService || event.getRequestToLLMTimestamp() != null) {
+        boolean domainDisabled = ChatResultCode.DOMAIN_DISABLED.getResult().equals(event.getResponseMessage());
+        if (!domainDisabled && (servedByDataService || event.getRequestToLLMTimestamp() != null)) {
             path.throughAiLabAndDataService();
         } else {
             path.withoutDataService();
@@ -177,7 +178,9 @@ final class EventPath {
                 : ChatResultCode.UNKNOWN.getResult().equals(event.getResponseMessage()) ? REJECTED : FAILED;
 
         boolean noBackendService = ChatResultCode.NO_BACKEND_SERVICE.getResult().equals(event.getResponseMessage());
+        boolean domainDisabled = ChatResultCode.DOMAIN_DISABLED.getResult().equals(event.getResponseMessage());
         String lookupLabel = noBackendService ? "Registers the event and looks for a backend service of the domain"
+                : domainDisabled ? "Registers the event and finds the domain disabled"
                 : "Registers the event and looks up the prepared query";
         measured(hop(GUI_STAGE, SERVER, SERVER, lookupLabel).details(Map.of("metadata", metadata)),
                 lookup, null, event.getRequestTimestamp(), servedByIdf ? sentToIdf : null);

@@ -3,11 +3,13 @@ package com.bbh.itss.makerchat.controller.admin;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.BackendServiceInfo;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.BackendServiceRequest;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.DomainInfo;
+import com.bbh.itss.makerchat.dto.admin.AdminDtos.DomainRequest;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.Metrics;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.PromptRequest;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.PromptVersion;
 import com.bbh.itss.makerchat.dto.admin.AdminDtos.ServiceStatus;
 import com.bbh.itss.makerchat.service.admin.BackendServiceRegistry;
+import com.bbh.itss.makerchat.service.admin.DomainAdminService;
 import com.bbh.itss.makerchat.service.admin.EventLogService;
 import com.bbh.itss.makerchat.service.admin.PromptAdminService;
 import com.bbh.itss.makerchat.service.admin.ServiceStatusService;
@@ -31,7 +33,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "Admin panel", description = "Prompt versions, prompt metrics, the backend services and their status. Admin permission required.")
+@Tag(name = "Admin panel", description = "Domains, prompt versions, prompt metrics, the backend services and their status. Admin permission required.")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/admin")
@@ -40,11 +42,35 @@ public class AdminController {
     private final EventLogService events;
     private final ServiceStatusService services;
     private final BackendServiceRegistry registry;
+    private final DomainAdminService domains;
 
-    @Operation(summary = "Domains (business services) with their active prompt version and the names of their backend services")
+    @Operation(summary = "Domains with their state, active prompt version, backend services and the time of the last prompt",
+            description = "A domain is deletable while it has neither prompt versions nor prompts from users.")
     @GetMapping("/domains")
     public List<DomainInfo> domains() {
-        return prompts.domains();
+        return domains.list();
+    }
+
+    @Operation(summary = "Add a domain", description = "The domain is enabled unless enabled is false. An enabled domain is offered in the chat.")
+    @PostMapping("/domains")
+    @ResponseStatus(HttpStatus.CREATED)
+    public DomainInfo addDomain(@Valid @RequestBody DomainRequest request) {
+        return domains.add(request);
+    }
+
+    @Operation(summary = "Rename a domain, disable it or enable it",
+            description = "A disabled domain is not offered in the chat and takes no questions. Its prompts, services and events are kept."
+                    + " Without enabled the state stays as it is.")
+    @PutMapping("/domains/{id}")
+    public DomainInfo editDomain(@PathVariable Long id, @Valid @RequestBody DomainRequest request) {
+        return domains.edit(id, request);
+    }
+
+    @Operation(summary = "Delete a domain that has neither prompt versions nor prompts from users",
+            description = "The backend services registered for the domain are removed with it. A domain with prompts can only be disabled.")
+    @DeleteMapping("/domains/{id}")
+    public void deleteDomain(@PathVariable Long id) {
+        domains.delete(id);
     }
 
     @Operation(summary = "All prompt versions of a domain, newest first, each marked as used when a request refers to it")

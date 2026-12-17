@@ -9,6 +9,20 @@ export interface DomainInfo {
     name: string;
     activeVersion: number | null;
     backend: string | null;
+    enabled: boolean;
+    promptVersions: number;
+    prompts: number;
+    lastPrompt: string | null;
+    deletable: boolean;
+    createdBy: string | null;
+    createdTimestamp: string | null;
+    updatedBy: string | null;
+    updatedTimestamp: string | null;
+}
+
+export interface DomainRequest {
+    name: string;
+    enabled: boolean;
 }
 
 export interface PromptVersion {

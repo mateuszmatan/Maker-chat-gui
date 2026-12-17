@@ -18,9 +18,14 @@ describe('ServicesComponent', () => {
     let api: jasmine.SpyObj<AdminApiService>;
     let notifications: jasmine.SpyObj<NotificationService>;
 
+    const state = {
+        enabled: true, promptVersions: 1, prompts: 0, lastPrompt: null, deletable: false, createdBy: 'SYSTEM',
+        createdTimestamp: '2026-10-01T09:00:00', updatedBy: null, updatedTimestamp: null,
+    };
     const domains: DomainInfo[] = [
-        {id: 2, name: 'Foreign Exchange', activeVersion: 1, backend: 'KDB service'},
-        {id: 3, name: 'Fund Accounting Central Pricing', activeVersion: null, backend: 'IDF service'},
+        {id: 2, name: 'Foreign Exchange', activeVersion: 1, backend: 'KDB service', ...state},
+        {id: 3, name: 'Fund Accounting Central Pricing', activeVersion: null, backend: 'IDF service', ...state},
+        {id: 4, name: 'Securities Lending', activeVersion: null, backend: null, ...state, enabled: false},
     ];
     const registered = (overrides: Partial<BackendService>): BackendService => ({
         id: 1, name: 'KDB service', type: 'SQL', domainId: 2, domainName: 'Foreign Exchange', endpointUrl: 'http://kdb.example/api/kdb/query',
@@ -178,6 +183,8 @@ describe('ServicesComponent', () => {
         expect(text(page.querySelector('.modal-title'))).toBe('Add service');
         expect(field<HTMLSelectElement>('service-type').selectedIndex).toBe(0);
         expect(field<HTMLSelectElement>('service-domain').selectedIndex).toBe(0);
+        expect(Array.from(field<HTMLSelectElement>('service-domain').options).map(text))
+            .toEqual(['Foreign Exchange', 'Fund Accounting Central Pricing', 'Securities Lending (disabled)']);
         expect(field<HTMLInputElement>('service-health').value).toBe(DEFAULT_HEALTH_PATH);
         expect(button('Add service', page.querySelector('.modal-footer') as ParentNode)?.disabled).toBeTrue();
 

@@ -356,6 +356,24 @@ class EventLogServiceSpec extends Specification {
         details.path()[2].status().name() == "FAILED"
     }
 
+    def "details - a question in a disabled domain stops when the event is registered, even when the domain has a data service"() {
+        given:
+        def id = save(new Event(userId: em.merge(new UserProfile(userLanId: "C555", userName: "Eve", createdTimestamp: today)).userId,
+                chatGroup: em.merge(new ChatGroup(domainId: 2L, groupName: "disabled domain", createdTimestamp: today)), requestTimestamp: today,
+                requestMessage: "Any question", responseTimestamp: today.plusNanos(5_000_000),
+                responseMessage: ChatResultCode.DOMAIN_DISABLED.result))
+
+        when:
+        def details = service.details(id)
+
+        then:
+        details.stages()*.name() == ["AIden GUI"]
+        details.stages()*.status()*.name() == ["FAILED"]
+        details.stages()[0].error() == "This domain is disabled and takes no questions. Start a new chat in another domain."
+        details.path()[2].label() == "Registers the event and finds the domain disabled"
+        details.path()[2].status().name() == "FAILED"
+    }
+
     def "details - a response that is not valid JSON is kept as raw text and an unknown event is 404"() {
         given:
         def id = saveFxEvent(responseFromLLM: "SELECT x FROM y", responseTimestamp: today.plusSeconds(1), responseMessage: "{broken")
